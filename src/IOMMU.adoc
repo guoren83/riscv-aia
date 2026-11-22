@@ -807,3 +807,312 @@ in the PTE's second doubleword. A request that has already read the
 old PTE can still send its notice to hart A. Software must account for
 such requests before reassigning the old notice identity.
 ====
+
+[[IOMMU-GIIDTable]]
+=== GIID page table
+
+A 32-bit _global interrupt identity_ (GIID) identifies an interrupt within the
+domain of one IOMMU instance, independently of its target hart. All
+PCIe root complexes and I/O devices served by that instance share one
+GIID namespace and one GIID page table. The hypervisor allocates
+entries in this table for devices assigned to the host or to any VM.
+Different IOMMU instances may assign the same GIID value independently.
+The pair (IOMMU instance, GIID) identifies a mapping across the system.
+The GIID page table and any SID binding must be protected from
+modification by untrusted devices and guest software.
+
+<<IOMMU-GIID>> illustrates the shared table lookup and the two delivery
+paths selected by a GIID PTE.
+
+[[IOMMU-GIID]]
+.GIID-based MSI delivery. Basic translate mode sends EIID to an IMSIC interrupt file. MRIF mode records EIID in an MRIF before sending a notice MSI carrying NID.
+image::IOMMU-GIID.svg[align=center,pdfwidth=100%]
+
+The GIID remapping unit for each IOMMU instance provides a naturally
+aligned 4-KiB MSI receive page at a fixed, platform-defined system
+physical address. The page contains two 32-bit registers at the offsets
+used by the IMSIC in <<IMSIC-memRegion>>:
+
+[%autowidth,float="center",align="center",cols="<,<,<",options="header",grid=none,frame=none]
+|===
+|Offset |Register |Byte order of MSI data
+|0x000 |`seteipnum_le` |Little-endian
+|0x004 |`seteipnum_be` |Big-endian
+|===
+
+The platform must route a device's GIID MSIs to the receive page for its
+assigned IOMMU and prevent it from selecting another instance's domain.
+GIID delivery does not require MSI page-table translation.
+
+[NOTE]
+====
+An IOMMU implementing GIID remapping needs a dedicated GIID page-table
+pointer register, independent of the per-device MSI page-table pointers.
+It holds the system physical page number of the table base and a `MODE`
+field. Software can select the format when both formats are implemented.
+
+The hypervisor can use G-stage translation to map a guest physical page
+to the assigned IOMMU's fixed receive page. An IOMMU may also provide a
+`GIID_guest_addr_pattern` register for direct forwarding. When this
+mechanism is enabled and the guest physical page number matches the
+configured pattern, the IOMMU forwards the write directly to its fixed
+receive page without a G-stage lookup. Unmatched writes follow the
+normal address translation rules.
+
+Both paths preserve the page offset, the MSI write data, and the
+originating device's SID. Offsets 0x000 and 0x004 therefore select
+`seteipnum_le` and `seteipnum_be`, respectively.
+====
+
+A naturally aligned 32-bit write supplies the unsigned GIID in the byte
+order of the addressed register. Software must allocate GIIDs
+that the source can encode in its MSI write data. A source with only
+16 programmable data bits and zero upper bits can use GIIDs up to
+0xFFFF within the active range. Reads of either register return zero.
+All other bytes in the receive region are reserved read-only zeros, and
+writes to them are ignored. Only naturally aligned 32-bit simple reads
+and writes are supported. For other accesses, including AMOs, the IOMMU
+should report an access fault or bus error but must otherwise ignore the
+access.
+
+The IOMMU architecture specifies how to configure the GIID page-table
+base and size. Each request must carry a
+_source identifier_ (SID) that uniquely identifies its originating
+device among the sources that can access this IOMMU's GIID receive
+page. SID is obtained from the interconnect's requester identity,
+not from the MSI address or write data.
+
+For PCIe, the IOMMU's `device_id` may serve as SID.
+Encoding the segment number in bits 23:16 and the Requester ID in
+bits 15:0 distinguishes devices with the same Requester ID in different
+segments served by one IOMMU. A zero-extended 16-bit Requester ID alone
+may serve as SID only if it is unique within that IOMMU's domain.
+Device identifiers wider than 24 bits must not be truncated to form a SID.
+Platforms using such identifiers must provide a protected, collision-free
+binding to 24-bit SIDs or disable GIID remapping for those sources.
+
+The maximum GIID width latexmath:[k_{\max}] is implementation-defined
+for each IOMMU instance. It is the number of low-order MSI data bits
+supported as a GIID index. The instance reports this width as a
+read-only capability and supports up to latexmath:[2^{k_{\max}}]
+distinct GIIDs. Software configures the active width latexmath:[k],
+where latexmath:[0 \leq k \leq k_{\max} \leq 32]. In either format the
+active range is zero through latexmath:[2^k - 1]. Before using a cached
+mapping or reading either table level, the IOMMU must reject a request if
+the full unsigned 32-bit GIID is outside this range. The system's total
+capacity is the sum of the active range sizes across its GIID domains.
+
+`MODE` selects the table format. An IOMMU with latexmath:[k_{\max} > 16]
+must implement the two-level format (`MODE=1`). Support for this format
+is optional when latexmath:[k_{\max} \leq 16]. Software must select
+`MODE=1` for any active width greater than 16 bits. The IOMMU
+architecture specifies the register layout.
+
+* With `MODE=0` (one level), the active width must be at most 16 bits.
+  The base points to a contiguous array of latexmath:[2^k] leaf entries.
+  GIID[31:16] must be zero. After the range check, GIID[15:0] indexes
+  the array. Each GIID PTE
+  occupies 32 bytes at `base + GIID * 32`.
+* With `MODE=1` (two levels), the base points to a contiguous directory of
+  8-byte entries. Read the directory entry at `base + (GIID >> 16) * 8`.
+  A valid entry points to a contiguous leaf table containing 65,536 GIID
+  PTEs. The PTE address is `(PPN << 12) + (GIID & 0xFFFF) * 32`.
+  The directory has one entry for latexmath:[k \leq 16] and
+  latexmath:[2^{k-16}] entries otherwise. A block of 65,536 GIIDs with
+  no mappings needs no leaf table.
+
+[%autowidth%unbreakable,float="center",align="center",cols="<m,<m",frame=none,grid=none]
+|===
+2+|Two-level GIID directory entry (64 bits)
+|bits 63:54 |reserved
+|bits 53:10 |PPN
+|bits 9:1   |reserved
+|bit 0      |V
+|===
+
+If the directory entry has V = 0, the IOMMU ignores the other bits and
+rejects the request without reading a leaf. If V = 1, PPN is the real
+physical page number of the leaf table and all reserved bits must be
+zero. The base of each array is 4-KiB aligned and its entire extent must
+fit in the supported real physical address space. The IOMMU must reject
+the request on a malformed directory entry, address overflow, or a table
+read fault, without changing interrupt state or forwarding the write.
+
+[[IOMMU-GIID-directory]]
+.One-level and two-level GIID page tables. NL denotes a non-leaf directory entry.
+image::IOMMU-GIID-directory.svg[One-level and two-level GIID page tables,align=center,pdfwidth=84%]
+
+When supported, one level with a 16-bit index is the recommended default.
+This is the largest one-level table and covers 65,536 GIIDs in 2 MiB.
+With two levels, leaf tables can be allocated on demand. At latexmath:[k=32],
+the directory occupies 512 KiB and each allocated leaf adds 2 MiB.
+Populating every leaf uses 128 GiB plus the directory. A lookup that
+misses in both the directory and leaf caches requires two dependent reads.
+
+Before publishing a larger range or making a directory entry valid,
+software must initialize all newly reachable entries and make them
+visible to the IOMMU. Unused entries must have V = 0. Before shrinking
+the range, software must retire excluded mappings and account for their
+in-flight MSIs. Changes to the base, `MODE`, or active width must follow
+the IOMMU synchronization rules so that each lookup uses one consistent
+configuration. Before replacing a valid directory entry, software must
+clear V and invalidate cached directory entries and leaf mappings for
+its range. It must wait for invalidation and in-flight uses to complete
+before publishing the replacement or reusing the old leaf. The same
+retirement rules apply to table memory made unreachable by a configuration
+change.
+
+Each GIID PTE consists of four 64-bit doublewords, DW0 through DW3, in
+increasing address order. In both formats, all PTE doublewords and any
+directory entries use the instance's device-directory byte order
+(`fctl.BE` on a RISC-V IOMMU). The first 16 bytes (DW0 and DW1) use the
+corresponding MSI PTE encoding, including its reserved and ignored
+bits. In both modes, the SID field occupies bits 63:32 of DW2 and
+holds the 24-bit source identifier zero-extended to 32 bits. The EIID
+field occupies bits 10:0 of DW2.
+
+When V = 0, the PTE is invalid and the IOMMU ignores all other bits
+in the entry. When V = 1 and C = 1, interpretation of DW0 and DW1
+is implementation-defined. When V = 1 and C = 0, M
+selects basic translate mode (M = 3) or MRIF mode (M = 1). Encodings
+0 and 2 are reserved.
+
+The IOMMU obtains the complete 256-bit PTE before validating and
+decoding it. For every valid entry, the IOMMU must compare DW2.SID
+with the request's SID zero-extended to 32 bits. These
+values must match before the IOMMU modifies interrupt state or forwards
+an MSI. SID values zero and 0xFFFFFF identify sources in the same way
+as any other SID value. Fetching a larger block
+containing the complete PTE is permitted. Cached PTEs must enforce the
+same source check on every request.
+
+An invalid or unauthorized GIID must not update interrupt state or be
+forwarded as an ordinary memory write.
+
+Before changing a valid PTE's SID or delivery attributes, software must
+clear V and complete the IOMMU-architecture-defined synchronization.
+This synchronization must prevent prior cached or in-flight uses from
+being combined with the new contents. Software must make all updated
+fields visible before setting V and complete any required publication
+synchronization before enabling use of the new entry. Reassigning a
+GIID or its target resources also requires draining or otherwise
+accounting for prior authorized requests and their interrupt effects.
+
+[[IOMMU-GIIDFlow]]
+.Device MSI delivery through a GIID page table
+[listing,options="unbreakable"]
+----
+Device
+    |
+    | 32-bit MSI write {GIID}
+    | + hardware-provided 24-bit SID
+    | Guest address: G-stage mapping or GIID_guest_addr_pattern match
+    v
+GIID receive page: seteipnum_le (0x000) or seteipnum_be (0x004)
+    |
+    v
+Decode unsigned GIID in the byte order of the addressed register
+Check write format and GIID <= 2^k - 1
+    |
+    +-- invalid --> Reject
+    |
+    +-- MODE=0 (k <= 16): PTE address = base + GIID * 32
+    |
+    `-- MODE=1: Read directory[GIID >> 16]
+                Invalid or read fault --> Reject
+                PTE address = (PPN << 12) + (GIID & 0xFFFF) * 32
+
+Fetch complete 256-bit GIID PTE at the selected address, or reject on fault
+    |
+    v
+Check DW0.V == 1 and DW2.SID == zero_extend_32(request.SID)
+    |
+    +-- invalid / unauthorized --> Reject
+    |
+    v
+Decode GIID PTE (C = 0 paths shown)
+    |
+    +-- M = 3 (basic) --> MSI {EIID} to IMSIC.seteipnum_le
+    |                        at PPN << 12
+    |
+    `-- M = 1 (MRIF) --> Set EIID pending in MRIF at DW0[53:7] << 9
+                            |
+                            v
+                        MRIF update visible to all agents
+                            |
+                            v
+                        Notice MSI {NID} to NPPN << 12
+                            e.g. IMSIC S-file.seteipnum_le
+----
+
+[[IOMMU-GIIDPTE-basic]]
+==== GIID PTE, basic translate mode
+
+When a GIID PTE has fields V = 1, C = 0, and M = 3 (basic translate
+mode), it has the following format.
+
+[%autowidth%unbreakable,float="center",align="center",cols="<m,<m,<m",frame=none,grid=none]
+|===
+.4+|First doubleword: |bit 63  |C, = 0
+|bits 53:10 |PPN
+|bits 2:1 |M, = 3
+|bit 0 |V, = 1
+|Second doubleword: |ignored|
+.2+|Third doubleword: |bits 63:32 |SID
+|bits 10:0 |EIID
+|Fourth doubleword: |reserved|
+|===
+
+Software may use the ignored second doubleword. All unlisted bits are
+reserved. Software must set all reserved bits to zero.
+
+Field PPN is a 44-bit real physical page number identifying the target
+IMSIC interrupt file, such as a guest interrupt file (VS-file).
+Field EIID is the 11-bit interrupt identity to deliver.
+The IOMMU replaces the original GIID write with a 32-bit
+little-endian write of the zero-extended EIID to the target IMSIC's
+`seteipnum_le` at address `PPN << 12`.
+The incoming GIID is used only to select the PTE and is not forwarded
+as the interrupt identity.
+
+[[IOMMU-GIIDPTE-MRIF]]
+==== GIID PTE, MRIF mode
+
+If memory-resident interrupt files are supported and a GIID PTE has
+fields V = 1, C = 0, and M = 1 (MRIF mode), it has the following format.
+
+[%autowidth%unbreakable,float="center",align="center",cols="<m,<m,<m",frame=none,grid=none]
+|===
+.4+|First doubleword: |bit 63 |C, = 0
+|bits 53:7 |MRIF Address[55:9]
+|bits 2:1 |M, = 1
+|bit 0 |V, = 1
+|Second doubleword: |bit 60 |NID[10]
+||bits 53:10 |NPPN
+||bits 9:0 |NID[9:0]
+.2+|Third doubleword: |bits 63:32 |SID
+|bits 10:0 |EIID
+|Fourth doubleword: |reserved|
+|===
+
+All unlisted bits are reserved. Software must set all reserved bits to
+zero. The destination MRIF occupies 512 bytes at the 512-byte-aligned
+physical address `DW0[53:7] << 9`. Its pending and enable bits use the
+layout in <<IOMMU-MRIFFormat>>.
+
+The IOMMU records the interrupt by setting the pending bit for
+DW2.EIID in the destination MRIF, using an atomic AMOOR when atomic
+updates are supported, or the existing non-atomic update mechanism
+otherwise. The incoming GIID does not select a pending bit directly.
+When the destination MRIF uses Ssaiamrifd, its address must match the
+4-KiB-aligned base in `eimrifcfg`, EIID must be at least 2 to avoid the
+metadata positions defined in <<Ssaiamrifd-MAXBLK>>, and atomic
+updates are required.
+
+After the MRIF update is visible to all agents in the system, the IOMMU
+sends a notice MSI by writing the 11-bit NID, zero-extended to 32 bits,
+to address `NPPN << 12` in little-endian byte order. When NPPN identifies
+an IMSIC S-file, this address selects its `seteipnum_le` register. NPPN
+and NID have the same notification roles as in <<IOMMU-MSIPTE-MRIF>>.
+Multiple GIID PTEs may refer to the same MRIF and share its notice
+destination and NID.

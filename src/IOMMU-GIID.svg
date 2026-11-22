@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="650" viewBox="0 0 1200 650">
+  <title>MSI delivery through one IOMMU's GIID page table</title>
+  <desc>The assigned IOMMU can map a guest physical page to its GIID remapping unit's
+    fixed physical receive page using G-stage translation, or forward a write
+    directly on a GIID_guest_addr_pattern match. Both paths preserve the page
+    offset, write data and source identifier. A device writes the GIID
+    to seteipnum_le at offset 0x000 or seteipnum_be at offset 0x004, with its
+    source identifier supplied by the interconnect. All root complexes and
+    devices served by this IOMMU share its GIID table.
+    The IOMMU checks the write format and the unsigned 32-bit GIID against
+    its configured range. MODE 0 supports up to 16 index bits and indexes the
+    leaf array directly. MODE 1 supports up to 32 index bits and uses
+    GIID[31:16] to read an 8-byte directory entry, rejects an invalid entry,
+    and uses GIID[15:0] to index the selected leaf table. In both formats the
+    IOMMU reads the complete 256-bit PTE, checks V in DW0, and compares
+    DW2[63:32] with the request's source identifier.
+    DW0 and DW1 have the MSI PTE encoding.
+    Basic translate mode sends DW2.EIID to the IMSIC interrupt file at PPN
+    shifted left by 12. MRIF mode sets pending bit DW2.EIID in the MRIF at
+    DW0[53:7] shifted left by 9, then sends notice MSI NID to NPPN shifted
+    left by 12 after the update is visible to all agents.</desc>
+  <rect width="1200" height="650" fill="white"/>
+
+  <g font-family="Arial, Helvetica, sans-serif" font-size="22" fill="black"
+     stroke="black" stroke-width="2">
+    <!-- Components use the white fill and black outlines of IOMMU-MRIF.png. -->
+    <rect x="20" y="275" width="155" height="75" fill="white"/>
+    <rect x="330" y="150" width="260" height="465" fill="white"/>
+    <rect x="645" y="30" width="100" height="585" rx="28" fill="white"/>
+    <rect x="790" y="30" width="390" height="385" fill="white"/>
+
+    <!-- The selected leaf entry contains the delivery metadata in both formats. -->
+    <rect x="815" y="90" width="340" height="140" fill="white"/>
+    <path d="M 815,130 H 1155 M 815,155 H 1155 M 815,200 H 1155" fill="none"/>
+
+    <rect x="990" y="325" width="160" height="60" fill="white"
+          stroke-dasharray="5 6"/>
+    <rect x="990" y="430" width="190" height="75" fill="white"/>
+    <rect x="990" y="540" width="190" height="75" fill="white"/>
+  </g>
+
+  <!-- Table reads are distinct from interrupt delivery. Both arrowheads
+       indicate the lookup request and the returned complete PTE. -->
+  <path d="M 590,230 H 800 V 178 H 815" fill="none" stroke="black"
+        stroke-width="2.5" stroke-dasharray="6 6"/>
+  <path d="M 601,222 L 590,230 L 601,238 M 804,170 L 815,178 L 804,186"
+        fill="none" stroke="black" stroke-width="2.5"/>
+
+  <!-- Incoming device MSI: GIID is data; SID comes from trusted hardware. -->
+  <path d="M 181,315 H 320 M 308,303 L 320,315 L 308,327" fill="none"
+        stroke="#40ef00" stroke-width="5"/>
+
+  <!-- Every orange arrow originates at the IOMMU, including the notice MSI. -->
+  <g fill="none" stroke="#cf9200" stroke-width="4.5">
+    <path d="M 590,355 H 979 M 967,343 L 979,355 L 967,367"/>
+    <path d="M 590,465 H 979 M 967,453 L 979,465 L 967,477"/>
+    <path d="M 590,575 H 979 M 967,563 L 979,575 L 967,587"/>
+  </g>
+
+  <g font-family="Arial, Helvetica, sans-serif" fill="black" text-anchor="middle">
+    <g font-size="22">
+      <text x="97.5" y="321">PCIe device</text>
+      <text x="460" y="182">GIID remapping unit</text>
+      <text x="985" y="116">This IOMMU's GIID page table</text>
+      <text x="1070" y="363">MRIF</text>
+      <text x="1085" y="457" font-size="20">IMSIC interrupt file</text>
+      <text x="1085" y="568">Notice target</text>
+    </g>
+
+    <g font-size="20">
+      <text x="695" y="58">Bus</text>
+      <text x="695" y="83">network</text>
+      <text x="985" y="145">...</text>
+      <text x="985" y="184">GIID PTE (32 B)</text>
+      <text x="985" y="219">...</text>
+      <text x="695" y="212">Leaf PTE</text>
+      <text x="695" y="255">32 bytes</text>
+      <text x="460" y="264">GIID selects the entry</text>
+      <text x="460" y="299">Check format and range</text>
+      <text x="460" y="331">V = 1, DW2.SID match</text>
+      <text x="460" y="407">GIID PTE modes (C = 0)</text>
+      <text x="460" y="550">Reject invalid requests</text>
+      <text x="250" y="345" font-size="16">G-stage mapping</text>
+      <text x="250" y="365" font-size="16">or GPA match</text>
+    </g>
+
+    <g font-family="Courier New, Courier, monospace" font-size="20">
+      <text x="460" y="213">0x000 seteipnum_le</text>
+      <text x="460" y="238">0x004 seteipnum_be</text>
+      <text x="1085" y="485">PPN &lt;&lt; 12</text>
+      <text x="1085" y="595">NPPN &lt;&lt; 12</text>
+    </g>
+
+    <g font-size="19">
+      <text x="985" y="261">MODE 0: direct, up to 16 bits</text>
+      <text x="985" y="287">MODE 1: directory then leaf</text>
+      <text x="1070" y="405">DW0[53:7] &lt;&lt; 9</text>
+      <text x="1085" y="640">e.g. IMSIC S-file</text>
+    </g>
+
+    <text x="805" y="60" text-anchor="start" font-size="24" font-weight="bold">Main memory</text>
+
+    <g fill="#08bd00" font-size="21">
+      <text x="250" y="273" font-size="18">MSI {GIID[31:0]}</text>
+      <text x="250" y="299" font-size="17">+ SID</text>
+    </g>
+
+    <g fill="#b77d00" font-size="21">
+      <text x="890" y="341" font-size="20">M = 1: set bit EIID</text>
+      <text x="865" y="451">M = 3: MSI {EIID}</text>
+      <text x="865" y="561" font-size="20">M = 1: notice MSI {NID}</text>
+    </g>
+    <g fill="#b77d00" font-size="18">
+      <text x="890" y="383" font-size="17">AMOOR when supported</text>
+      <text x="865" y="602">after update visible</text>
+    </g>
+  </g>
+</svg>

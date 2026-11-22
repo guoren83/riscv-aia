@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="644" height="344"
+     viewBox="0 0 644 344" role="img" aria-labelledby="title desc">
+  <title id="title">One-level and two-level GIID page tables</title>
+  <desc id="desc">After the full 32-bit range check, MODE 0 uses GIID[15:0]
+    to select a PTE directly in the table at base. The active width in MODE 0
+    is at most 16 bits. In MODE 1, GIID[31:16] selects a non-leaf
+    directory entry (NL) in the table at base. That entry points to a leaf
+    table, where GIID[15:0] selects the PTE.</desc>
+
+  <g font-family="Arial, Helvetica, sans-serif" font-size="17" fill="#222">
+    <!-- One-level format -->
+    <g transform="translate(0 25)">
+      <g fill="white" stroke="#333" stroke-width="1.8">
+        <rect x="6" y="5" width="201" height="30"/>
+        <rect x="109" y="80" width="98" height="221"/>
+        <path d="M 109 130 H 207 M 109 171 H 207"/>
+      </g>
+      <g fill="none" stroke="#333" stroke-width="1.6">
+        <path d="M 59 35 V 151 H 99 M 51 68 L 67 52"/>
+        <path d="M 55 301 H 99"/>
+      </g>
+      <g fill="#333">
+        <path d="M 109 151 l -11 -4 v 8 z"/>
+        <path d="M 109 301 l -11 -4 v 8 z"/>
+      </g>
+      <g text-anchor="middle">
+        <text x="107" y="-6">One level (MODE = 0)</text>
+        <text x="107" y="26">GIID[15:0]</text>
+        <text x="158" y="157">PTE</text>
+      </g>
+      <text x="68" y="69">16-bit max.</text>
+      <text x="14" y="306">base</text>
+    </g>
+
+    <!-- Two-level format -->
+    <g transform="translate(260 25)">
+      <g fill="white" stroke="#333" stroke-width="1.8">
+        <rect x="6" y="5" width="300" height="30"/>
+        <path d="M 156 5 V 35"/>
+        <rect x="109" y="80" width="66" height="221"/>
+        <path d="M 109 181 H 175 M 109 211 H 175"/>
+        <rect x="276" y="80" width="98" height="221"/>
+        <path d="M 276 130 H 374 M 276 171 H 374"/>
+      </g>
+      <g fill="none" stroke="#333" stroke-width="1.6">
+        <path d="M 59 35 V 196 H 99 M 51 68 L 67 52"/>
+        <path d="M 220 35 V 151 H 266 M 212 68 L 228 52"/>
+        <path d="M 55 301 H 99"/>
+        <path d="M 175 196 H 197 V 301 H 266"/>
+      </g>
+      <g fill="#333">
+        <path d="M 109 196 l -11 -4 v 8 z"/>
+        <path d="M 276 151 l -11 -4 v 8 z"/>
+        <path d="M 109 301 l -11 -4 v 8 z"/>
+        <path d="M 276 301 l -11 -4 v 8 z"/>
+      </g>
+      <g text-anchor="middle">
+        <text x="156" y="-6">Two levels (MODE = 1)</text>
+        <text x="81" y="26">GIID[31:16]</text>
+        <text x="231" y="26">GIID[15:0]</text>
+        <text x="142" y="202">NL</text>
+        <text x="325" y="157">PTE</text>
+      </g>
+      <text x="68" y="69">16-bit</text>
+      <text x="229" y="69">16-bit</text>
+      <text x="14" y="306">base</text>
+    </g>
+  </g>
+</svg>
