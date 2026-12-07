@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="RISC-V 中断隔离问题、社区讨论与 GIID page table 技术提案。含交互演示、讲者备注和原始资料链接。">
+  <title>RISC-V Interrupt Isolation: A GIID Page Table Proposal</title>
+  <style>
+    :root{--paper:#f4f4ed;--ink:#142f34;--muted:#60747a;--line:#d5ded9;--teal:#08756b;--teal-soft:#dceee7;--orange:#d96537;--orange-soft:#f8e6dc;--dark:#0c282d;--scale:1;--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;--sans:"Alibaba PuHuiTi 2.0","Inter","Aptos","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",Arial,sans-serif}
+    *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}body{background:#071b20;color:var(--ink);font-family:var(--sans);font-weight:400;-webkit-font-smoothing:antialiased}button,select,input{font:inherit}button,a,select,input{touch-action:manipulation}button{cursor:pointer}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #edaa59;outline-offset:5px}a{color:inherit;text-underline-offset:4px}button:disabled{opacity:.35;cursor:default}::selection{background:#f1b991;color:#142f34}
+    .stage-wrap{position:fixed;inset:20px 20px 76px;overflow:visible}.stage{position:absolute;width:1600px;height:900px;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--scale));transform-origin:50% 50%;box-shadow:0 24px 100px #0005;background:var(--paper)}.slide{position:absolute;inset:0;display:none;overflow:hidden;padding:66px 82px 70px;background:var(--paper);isolation:isolate}.slide.active{display:block;animation:appear .22s ease-out}.slide.dark{background:var(--dark);color:#f0f5ed;--muted:#a0bdbb;--line:#355157}.slide::before{content:"";position:absolute;left:0;top:0;right:0;height:6px;background:var(--teal)}.slide.dark::before{background:#71c6ad}.slide.orange::before{background:var(--orange)}@keyframes appear{from{opacity:.4;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+    .eyebrow{display:flex;align-items:center;gap:13px;margin:0 0 25px;font-size:17px;line-height:1.3;letter-spacing:.14em;text-transform:uppercase;color:var(--teal);font-weight:650}.eyebrow .mark{width:11px;height:11px;background:currentColor;display:inline-block}.dark .eyebrow{color:#91d9bd}.orange .eyebrow{color:var(--orange)}h1,h2,h3,p{margin:0}h1{font-size:94px;line-height:1.07;letter-spacing:-.055em;font-weight:650}h2{font-size:55px;line-height:1.23;letter-spacing:-.035em;font-weight:650;max-width:1370px}h3{font-size:30px;line-height:1.4;font-weight:650}.lead{font-size:27px;line-height:1.6;color:var(--muted);margin-top:21px;max-width:1260px}.small{font-size:19px;line-height:1.65;color:var(--muted)}.tiny{font-size:16px;line-height:1.6;color:var(--muted)}.mono,code{font-family:var(--mono)}code{font-size:.88em}.accent{color:var(--teal)}.warm{color:var(--orange)}.dark .accent{color:#91d9bd}.dark .warm{color:#ffaf7c}.nowrap{white-space:nowrap}.pill{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);padding:8px 14px;border-radius:999px;font-size:16px;line-height:1.3;white-space:nowrap}.pill.teal{background:var(--teal-soft);border-color:transparent;color:var(--teal)}.pill.orange{background:var(--orange-soft);border-color:transparent;color:#9b4527}.dark .pill{border-color:#526b6d}.dark .pill.teal{background:#214a47;color:#a1e6c9}.dark .pill.orange{background:#654431;color:#ffd7aa}.spacer{height:26px}.split{display:grid;grid-template-columns:1fr 1fr;gap:54px}.split.wide-left{grid-template-columns:1.15fr .85fr}.rule{border-top:1px solid var(--line);padding-top:24px}.panel{border:1px solid var(--line);padding:28px 30px;border-radius:5px;background:#fff6}.panel.solid{background:white}.dark .panel{background:#15363a}.panel.soft{background:var(--teal-soft);border-color:transparent}.panel.warm-panel{background:var(--orange-soft);border-color:transparent}.panel h3{margin-bottom:14px}.panel p{font-size:24px;line-height:1.55}.label{font-size:16px;line-height:1.4;letter-spacing:.1em;text-transform:uppercase;font-weight:650;color:var(--muted)}.row{display:flex;align-items:center;gap:18px}.callout{border-left:5px solid var(--orange);padding:15px 24px;background:var(--orange-soft);font-size:25px;line-height:1.6}.dark .callout{background:#173b3d;border-color:#8fd1b5}.big-statement{font-size:39px;line-height:1.5;font-weight:550;letter-spacing:-.02em}.list{list-style:none;padding:0;margin:0}.list li{font-size:25px;line-height:1.6;padding:15px 0;border-bottom:1px solid var(--line)}.list li:last-child{border-bottom:0}.list li::before{content:"↗";color:var(--teal);margin-right:14px}.dark .list li::before{color:#91d9bd}
+    .slide-footer{position:absolute;left:82px;right:82px;bottom:25px;display:flex;align-items:center;justify-content:space-between;gap:24px;font-size:14px;line-height:1.5;color:var(--muted)}.slide-footer .brand{letter-spacing:.08em;white-space:nowrap}.slide-footer .foot-links{display:flex;gap:13px;flex-wrap:wrap;justify-content:center}.slide-footer .page-no{font-family:var(--mono);min-width:65px;text-align:right}.speaker-notes{display:none}.content{margin-top:34px}.svg-figure{width:100%;height:auto;display:block}.svg-figure text{font-family:var(--sans)}.svg-figure .mono-label{font-family:var(--mono)}
+    .cover-grid{display:grid;grid-template-columns:1.22fr .78fr;align-items:center;gap:40px;height:590px}.cover-title .subtitle{font-size:37px;font-weight:450;margin-top:27px;color:#a6d4c9;letter-spacing:-.025em}.cover-title .cover-alert{font-size:27px;font-weight:650;line-height:1.7;margin-top:29px;color:#ff6262}.cover-visual{position:relative;padding:25px 0}.cover-stats{display:flex;gap:0;margin-top:28px}.cover-stat{padding:0 30px;border-left:1px solid #42615f}.cover-stat:first-child{padding-left:0;border:0}.cover-stat strong{font-size:33px;color:#a6e5c6;font-weight:600}.cover-stat span{display:block;font-size:16px;color:#adc2be;margin-top:5px}.cover-meta{margin-top:23px;font-size:16px;color:#90ada9;letter-spacing:.04em}
+    .code-box{background:#102e34;color:#e1eee5;padding:30px 32px;border-radius:5px;font-family:var(--mono);font-size:23px;line-height:1.75}.code-box .dim{color:#8eaaa7}.code-box .hot{color:#ffbc84}.code-box .ok{color:#8cdeba}.code-box .code-label{font-family:var(--sans);font-size:16px;letter-spacing:.1em;color:#98b9b3;margin-bottom:15px}.issue-stack .step-arrow{font-size:32px;color:var(--orange);margin:12px 0 12px 30px}.code-box.long-code{font-size:21px}.boundary{border:2px dashed #c9d5ce;border-radius:7px;padding:22px 27px;position:relative}.boundary .label{background:var(--paper);display:inline-block;padding:0 10px;position:absolute;top:-13px;left:22px}.vector-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:28px}.vector-cell{border:1px solid #b6d4c5;background:#e5f0e8;padding:24px 10px;font-size:21px;text-align:center;font-family:var(--mono)}.vector-cell.target{border:2px solid var(--orange);background:#fae2d4;color:#9b4527}.tagline{font-size:28px;line-height:1.5;margin-top:24px}.two-facts{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:30px}.two-facts .fact{padding-top:23px;border-top:3px solid var(--teal)}.two-facts .fact.orange-line{border-color:var(--orange)}.fact p{font-size:23px;line-height:1.6;margin-top:10px;color:var(--muted)}
+    .comparison{width:100%;border-collapse:collapse;margin-top:20px;font-size:24px}.comparison th{text-align:left;font-weight:650;font-size:19px;color:var(--muted);padding:18px 18px;border-bottom:1px solid var(--line)}.comparison td{padding:22px 18px;border-bottom:1px solid var(--line);line-height:1.5}.comparison td:first-child{font-weight:600;width:21%}.comparison .good{color:var(--teal)}.comparison .warn{color:#ae502a}.comparison.slim{font-size:22px}.comparison.slim td{padding:16px 18px}.timeline{display:grid;grid-template-columns:184px 1fr;column-gap:34px;row-gap:0;margin-top:30px}.time-date{font-size:22px;font-family:var(--mono);color:var(--teal);padding:24px 0;font-weight:600}.time-item{position:relative;border-left:2px solid #b7cec1;padding:21px 0 21px 38px}.time-item::before{content:"";position:absolute;left:-7px;top:33px;width:12px;height:12px;background:var(--teal);border-radius:50%}.time-item h3{font-size:29px}.time-item p{font-size:23px;line-height:1.6;color:var(--muted);margin-top:5px}.timeline.compact .time-item{padding-top:17px;padding-bottom:17px}.timeline.compact .time-date{padding-top:20px}.quote-line{font-size:35px;line-height:1.45;padding:25px 32px;border-left:5px solid var(--orange);background:#fff7}.date-stamp{font-family:var(--mono);font-size:17px;color:var(--muted)}.status-grid{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:26px}.status-grid p{font-size:24px;line-height:1.6}.number-label{font-family:var(--mono);font-size:21px;letter-spacing:.04em;color:var(--teal)}
+    .pivot-grid{display:grid;grid-template-columns:1fr 80px 1fr;gap:22px;align-items:center;margin-top:44px}.pivot-box{border-top:3px solid #5b7978;padding:28px 0}.pivot-box.new{border-color:#9ae4c3}.pivot-box h3{font-size:35px;margin:16px 0}.pivot-box p{font-size:26px;line-height:1.65;color:#bed2ca}.pivot-arrow{font-size:59px;color:#91d9bd;text-align:center}.dark-equation{font-family:var(--mono);font-size:27px;line-height:1.6;color:#9ee6c3;margin-top:25px}.metric-strip{display:grid;grid-template-columns:repeat(4,1fr);margin-top:34px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.metric{padding:23px 25px;border-right:1px solid var(--line)}.metric:last-child{border-right:0}.metric strong{font-size:44px;line-height:1.1;color:var(--teal);font-weight:600}.metric span{display:block;font-size:18px;color:var(--muted);margin-top:10px}.alloc-example{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:28px;align-items:center;margin-top:35px}.device-label{padding:18px 20px;background:#e5eee6;border-left:4px solid var(--teal);margin-bottom:15px;font-family:var(--mono);font-size:24px}.table-box{background:#fff;border:1px solid #c6d8cd;padding:20px}.mini-row{display:grid;grid-template-columns:.85fr .9fr 1fr;gap:12px;font-family:var(--mono);font-size:21px;padding:14px 4px;border-bottom:1px solid #e0e8e0}.mini-row:last-child{border:0}.mini-row.head{font-family:var(--sans);font-size:16px;color:var(--muted);padding-top:5px}.target-label{font-size:23px;line-height:1.6;padding:12px 0}.target-label::before{content:"→";color:var(--teal);padding-right:14px}.alloc-note{margin-top:25px;font-size:25px;line-height:1.6}
+    .mode-tabs{display:flex;gap:9px}.mode-tabs button{padding:12px 20px;border:1px solid var(--line);background:transparent;border-radius:3px;font-family:var(--mono);font-size:18px;color:var(--muted)}.mode-tabs button[aria-pressed="true"]{background:var(--teal);color:white;border-color:var(--teal)}.bit-block{margin-top:22px}.bit-caption{display:flex;justify-content:space-between;font-size:20px;font-family:var(--mono);margin-bottom:16px;color:var(--muted)}.bit-ranges,.bit-track{display:grid;grid-template-columns:repeat(64,minmax(0,1fr));gap:0}.bit-ranges{font-family:var(--mono);font-size:16px;color:var(--muted);margin-bottom:7px}.bit-ranges span{text-align:center}.bit-track{height:98px;border:1px solid #b6c9bd;border-radius:3px;overflow:hidden}.bit-seg{display:flex;justify-content:center;align-items:center;border-right:1px solid #f4f4ed;font-size:24px;font-family:var(--mono);overflow:hidden}.bit-seg:last-child{border:0}.bit-seg.one{font-size:18px}.bit-seg.reserved{background:#e1e4dc;color:#7c8b84;font-size:17px}.bit-seg.flag{background:#c4ddc9;color:#205b44}.bit-seg.mode{background:#ecd9ba;color:#82551e}.bit-seg.addr{background:#0f756a;color:white}.bit-seg.id{background:#d87041;color:white}.bit-seg.ignored{background:#e1e4dc;color:#7c8b84}.bit-legend{display:flex;gap:28px;margin-top:25px;font-size:21px;line-height:1.5}.bit-legend b{font-weight:600}.bit-legend .square{display:inline-block;width:13px;height:13px;margin-right:9px;background:var(--teal)}.bit-legend .square.orange{background:var(--orange)}.bit-detail{font-size:24px;line-height:1.65;margin-top:25px;padding-top:20px;border-top:1px solid var(--line)}.mode-only-basic{display:none}.mode-basic .mode-only-basic{display:block}.mode-basic .mode-only-mrif{display:none}.mode-basic .mrif-second{display:none}.basic-second{display:none}.mode-basic .basic-second{display:block}
+    .flow-lanes{display:grid;grid-template-columns:340px 50px 1fr;gap:22px;margin-top:34px;align-items:start}.flow-node{border:1px solid #bfd2c7;background:#fff;padding:23px 21px;text-align:center;font-size:24px;line-height:1.45;border-radius:4px}.flow-node small{display:block;font-size:17px;color:var(--muted);margin-top:8px}.flow-node.gate{background:#f9e8da;border-color:#d6946f}.flow-node.output{background:#e1eee4;border-color:#b4cfbe}.flow-down{font-size:28px;text-align:center;color:var(--teal);line-height:42px}.flow-mid-arrow{padding-top:137px;font-size:39px;color:var(--teal)}.output-grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}.output-head{font-family:var(--mono);font-size:20px;color:var(--teal);padding-bottom:15px}.flow-branch-note{margin-top:24px;font-size:21px;color:var(--muted);line-height:1.6}.flow-output{min-height:283px}.flow-left{max-width:340px}.flow-left .flow-node{padding-top:18px;padding-bottom:18px}.check-list{padding:18px 22px;border:1px dashed #c68c63;background:#fbf0e7;font-size:20px;line-height:1.6;margin-top:19px}.check-list strong{font-weight:600;color:#965027}
+    .demo-grid{display:grid;grid-template-columns:1.06fr .94fr;gap:38px;margin-top:29px}.demo-table{width:100%;border-collapse:collapse;background:#fff;font-family:var(--mono);font-size:21px}.demo-table th{text-align:left;background:#e1ebe2;font-size:17px;color:#527064;font-weight:500;padding:15px 16px}.demo-table td{padding:20px 16px;border-bottom:1px solid #e0e7df}.demo-table tr.selected td{background:#e0f0e6}.demo-table tr.selected td:first-child{box-shadow:inset 4px 0 var(--teal)}.demo-controls{display:flex;gap:15px;align-items:end;margin-bottom:22px}.demo-controls label{display:flex;flex-direction:column;gap:8px;font-size:16px;color:var(--muted);flex:1}.demo-controls select{width:100%;font-size:22px;color:var(--ink);padding:12px 13px;background:white;border:1px solid #b6cbc0;border-radius:4px}.demo-panel{border:1px solid #c4d5c8;padding:26px;background:#edf2e9;border-radius:4px}.demo-check{display:flex;align-items:center;gap:11px;font-size:21px;line-height:1.5;margin-bottom:19px}.button-primary{padding:13px 22px;font-size:21px;font-weight:550;background:var(--teal);color:white;border:1px solid var(--teal);border-radius:4px}.button-secondary{padding:13px 19px;font-size:20px;background:transparent;border:1px solid #a7bcb0;border-radius:4px;color:var(--ink)}.demo-result{margin-top:25px;padding:20px 22px;min-height:157px;background:white;border-left:4px solid #8ba899}.demo-result strong{display:block;font-size:26px;margin-bottom:10px;color:var(--teal)}.demo-result p{font-size:21px;line-height:1.55}.demo-result.reject{border-color:var(--orange);background:#fce9df}.demo-result.reject strong{color:#a44a25}.demo-caption{font-size:19px;line-height:1.6;margin-top:18px;color:var(--muted)}.demo-pill-row{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:21px}.demo-mini{font-family:var(--mono);font-size:21px;line-height:1.55;border-top:1px solid var(--line);margin-top:20px;padding-top:18px}
+    .security-equation{padding:28px 33px;border:1px solid #b9cbbc;background:#fff;font-size:28px;line-height:1.7;font-family:var(--mono);margin-top:28px;letter-spacing:-.02em}.three-cols{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;margin-top:31px}.numbered{padding:25px 0;border-top:3px solid var(--teal)}.numbered .num{font-family:var(--mono);font-size:38px;color:#afc7b5;margin-bottom:15px}.numbered h3{font-size:29px;margin-bottom:13px}.numbered p{font-size:23px;line-height:1.65;color:var(--muted)}.open-bar{margin-top:27px;padding:17px 22px;background:var(--orange-soft);border-left:4px solid var(--orange);font-size:23px;line-height:1.55}.milestone{border-top:3px solid var(--teal);padding-top:23px}.milestone .phase{font-family:var(--mono);font-size:18px;letter-spacing:.08em;color:var(--teal)}.milestone h3{font-size:34px;margin:14px 0}.milestone p{font-size:23px;line-height:1.7;color:var(--muted)}.acceptance{display:grid;grid-template-columns:1fr 1fr 1fr;gap:26px;margin-top:30px;padding-top:25px;border-top:1px solid var(--line)}.acceptance p{font-size:21px;line-height:1.6}.acceptance strong{display:block;color:var(--teal);font-size:22px;margin-bottom:8px}.closing-head{font-size:67px;line-height:1.25;letter-spacing:-.04em;max-width:1200px}.closing-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:70px;margin-top:40px}.closing-grid .list li{font-size:26px}.closing-aside{padding:30px;border:1px solid #466360;background:#153a3b}.closing-aside p{font-size:27px;line-height:1.8;color:#c4d9d0}.closing-aside strong{color:#a9e9c6;font-weight:500}.closing-sign{margin-top:28px;font-size:19px;color:#a0bbb4;letter-spacing:.05em}
+    .toolbar{position:fixed;bottom:0;left:0;right:0;height:62px;display:flex;align-items:center;justify-content:space-between;padding:0 26px;color:#adc3bf;font-size:13px;background:#071b20;gap:16px}.toolbar .nav-group{display:flex;align-items:center;gap:8px}.toolbar button{color:#cee0d7;background:transparent;border:1px solid #35534f;border-radius:4px;padding:8px 12px;font-size:13px}.toolbar button:hover{background:#214440}.toolbar kbd{font-family:var(--mono);font-size:11px;color:#96b1a8;margin-left:4px}.toolbar .keys{font-size:12px;color:#819e96;white-space:nowrap}.toolbar #counter{font-family:var(--mono);font-size:14px;min-width:77px;text-align:center}.progress{position:fixed;bottom:62px;left:0;height:3px;background:#74bfa7;width:0;transition:width .2s ease}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}dialog{border:1px solid #607e71;border-radius:10px;background:#f4f4ed;color:var(--ink);padding:34px 38px;width:min(1080px,92vw);max-height:85vh;box-shadow:0 24px 100px #0007}dialog::backdrop{background:#041317db;backdrop-filter:blur(7px)}dialog header{display:flex;align-items:center;justify-content:space-between;margin-bottom:25px;gap:20px}dialog h2{font-size:29px;line-height:1.4}dialog .close{font-size:20px;border:1px solid #b6c7bb;border-radius:4px;background:transparent;padding:6px 13px;color:var(--ink)}.overview-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.overview-item{min-height:121px;padding:18px;text-align:left;background:#e5ebe1;color:var(--ink);border:1px solid #cad7c9;border-radius:5px;display:flex;flex-direction:column;gap:8px}.overview-item.current{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}.overview-item .ov-num{font-family:var(--mono);font-size:14px;color:var(--teal)}.overview-item .ov-title{font-size:18px;line-height:1.5;font-weight:550}.overview-item .ov-section{font-size:12px;color:var(--muted)}.notes-body{font-size:19px;line-height:1.85}.notes-body p{margin:15px 0}.notes-body ul{padding-left:25px}.refs-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.ref-item{padding:18px 19px;border:1px solid #ced9cc;background:#fff8;border-radius:4px}.ref-item .ref-id{font-family:var(--mono);font-size:13px;color:var(--teal);margin-bottom:8px}.ref-item a{font-size:17px;line-height:1.6;font-weight:550}.ref-item p{font-size:14px;line-height:1.6;color:var(--muted);margin-top:8px}.dialog-note{font-size:14px;line-height:1.7;color:var(--muted);margin-top:22px}.help-grid{display:grid;grid-template-columns:120px 1fr;gap:15px;font-size:18px;line-height:1.5}.help-grid kbd{font-family:var(--mono);color:var(--teal)}
+    .demo-mini span{font-family:var(--sans)}
+    .sid-table .mini-row{grid-template-columns:1fr 1fr .8fr .85fr;font-size:20px}.sid-table .mini-row.head{font-size:15px}.sid-scope{margin-top:10px;font-size:18px;line-height:1.6;color:var(--muted)}
+    .bit-ranges.compact{font-size:14px}.bit-seg.sid{background:#d6e4ee;color:#275a72}.bit-seg.nid{background:#ecd9ba;color:#82551e;font-size:21px}.bit-seg.short{font-size:17px}.bit-seg.nid.one{font-size:15px}.bit-legend .sid-square{background:#6d94ad}.sid-legend{gap:35px;font-size:20px;margin-top:20px}.bit-key{font-family:var(--mono);font-size:18px;line-height:1.5;color:var(--muted);margin-top:12px}#pte-layout .bit-detail{font-size:22px;line-height:1.55;margin-top:16px;padding-top:15px}.demo-check{font-size:19px;justify-content:space-between}.demo-cache{font-size:16px;color:var(--muted)}
+    .ref-item{min-width:0;overflow-wrap:anywhere}.ref-item a,.notes-body{overflow-wrap:anywhere}
+    @media(max-width:800px){.toolbar{padding:0 10px}.toolbar .keys{display:none}.toolbar .extra-label{display:none}.toolbar button{padding:8px 9px}.overview-grid{grid-template-columns:1fr 1fr}.refs-grid{grid-template-columns:1fr}dialog{padding:24px}.stage-wrap{inset:10px 8px 76px}}
+    @media(max-width:600px){.toolbar{height:104px;flex-direction:column;justify-content:center;gap:9px;padding:8px 10px 10px}.toolbar .nav-group{justify-content:center;gap:7px}.toolbar .nav-group:last-child{gap:5px}.toolbar button{display:inline-flex;align-items:center;gap:3px;flex:none;white-space:nowrap;font-size:12px;line-height:1.3;padding:7px 8px}.toolbar kbd{font-size:10px;margin-left:1px}.stage-wrap{bottom:118px}.progress{bottom:104px}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+    @page{size:1600px 900px;margin:0}
+    @media print{html,body{width:auto;height:auto;overflow:visible;background:white;-webkit-print-color-adjust:exact;print-color-adjust:exact}.stage-wrap{position:static;inset:auto;overflow:visible}.stage{position:static;width:1600px;height:auto;left:auto;top:auto;transform:none!important;box-shadow:none}.slide,.slide.active{display:block!important;position:relative;width:1600px;height:900px;break-after:page;page-break-after:always;animation:none;overflow:hidden}.slide:last-child{break-after:auto;page-break-after:auto}.toolbar,.progress,dialog,.sr-only,noscript{display:none!important}.slide-footer a{text-decoration:none}.mode-tabs button,.demo-controls select,.button-primary,.button-secondary{box-shadow:none}.mode-tabs{pointer-events:none}}
+    .security-slide h2{font-size:52px;line-height:1.22}.security-slide .lead{font-size:25px;line-height:1.55;margin-top:16px}.security-slide .content{margin-top:26px}.security-grid{display:grid;grid-template-columns:1fr 1fr;gap:30px}.security-card{padding:25px 28px;border:1px solid var(--line);border-radius:5px;background:#fff8}.security-card h3{font-size:28px;line-height:1.4;margin:10px 0 15px}.security-card p{font-size:23px;line-height:1.6}.security-kicker{display:block;font-size:15px;line-height:1.5;color:var(--muted);letter-spacing:.055em;font-weight:650}.security-slide .code-box{padding:25px 28px;font-size:22px;line-height:1.7}.security-slide .code-box .code-label{margin-bottom:12px}.security-code{margin:0;font-family:var(--mono);font-size:19px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.security-code.compact{font-size:18px}.security-packet{margin-top:22px;align-items:start}.security-packet .security-card{min-height:157px}.security-packet .security-impact{background:var(--orange-soft);border-color:transparent}.security-impact h3{font-size:29px;color:#9b4527;margin:5px 0 12px}.security-impact p{font-size:22px}.security-attack{margin:0;width:100%;display:block}.security-summary{margin-top:21px;border-left:4px solid var(--orange);padding:13px 20px;background:var(--orange-soft);font-size:23px;line-height:1.55}.security-message{display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid #42615f;padding:13px 0;font-size:22px}.security-message:last-child{border-bottom:0}.security-message .mono{font-size:23px}.security-allowed{color:#98e0be}.security-foreign{color:#ffba93}.security-file{border:2px dashed #a8c5b6;border-radius:5px;padding:26px 25px;background:#fff5}.security-file h3{font-size:27px;margin:0 0 10px}.security-file .vector-grid{margin-top:21px;gap:10px}.security-file .vector-cell{font-size:21px;padding:22px 6px}.security-file .vector-cell .tiny{display:block;font-family:var(--sans);font-size:17px;margin-top:9px;line-height:1.5}.security-file p{font-size:23px;line-height:1.6}.security-binding{font-family:var(--mono);font-size:26px;line-height:1.6;color:var(--teal);padding:19px 0 15px}.security-quote{margin:13px 0 18px;padding-left:18px;border-left:3px solid var(--teal);font-size:21px;line-height:1.6;color:var(--muted)}.security-contract-list{list-style:none;padding:0;margin:0}.security-contract-list li{font-size:23px;line-height:1.6;padding:12px 0;border-top:1px solid var(--line)}.security-contract-list li strong{color:var(--teal)}.security-evidence .code-box{margin-top:16px;padding:22px 24px}.security-evidence .small{font-size:20px;line-height:1.6;margin-top:17px}.security-risk-quote{font-family:var(--mono);font-size:19px;line-height:1.55;color:#a64d2b;margin-top:15px}.security-case{padding:22px 25px;border:1px solid var(--line);background:#fff8;border-radius:5px}.security-case+.security-case{margin-top:16px}.security-case h3{font-size:24px;margin:0 0 8px}.security-case p{font-size:22px;line-height:1.55}.security-case.unsafe{background:var(--orange-soft);border-color:#e6b49a}.security-state{margin-top:21px;padding:19px 24px;background:#102e34;color:#e1eee5;border-radius:5px;display:grid;grid-template-columns:1fr 1fr;gap:26px}.security-state .security-kicker{color:#a5c4ba;margin-bottom:8px}.security-state code{font-size:21px;line-height:1.55;color:#ffbc84;overflow-wrap:anywhere}.security-bridge{margin-top:18px;padding-top:16px;border-top:1px solid var(--line);font-size:23px;line-height:1.6}.security-bridge strong{color:var(--teal)}
+    .domain-table th,.domain-table td{width:25%}
+    .range-panel{margin-top:28px;padding:20px 26px;background:#e5eee6;border:1px solid #bdd0c4;border-radius:5px}
+    .range-header{display:flex;align-items:center;gap:16px;font-size:22px}.range-header label{font-weight:650}.range-header span{color:var(--muted);font-size:19px}
+    .range-header select{font:inherit;background:white;padding:5px 12px;border:1px solid #a7bcb0;border-radius:4px}
+    .range-values{display:grid;grid-template-columns:1.3fr 1fr .8fr;gap:24px;margin-top:18px}
+    .range-values span,.range-values strong{display:block}.range-values span{font-size:18px;color:var(--muted)}.range-values strong{font:600 30px/1.4 var(--mono);color:var(--teal)}
+    .pte-words{width:100%;border-collapse:collapse;font-size:24px}.pte-words td,.pte-words th{text-align:left;border-bottom:1px solid var(--line);padding:15px 22px;line-height:1.45}
+    .pte-words thead th{font-size:18px;color:var(--muted)}.pte-words tbody th,.pte-words td:nth-child(2){font-family:var(--mono)}
+    .pte-words tbody th{width:19%;color:var(--teal)}.pte-words tbody td:nth-child(2){width:45%}.pte-words b{color:var(--teal)}
+    .pte-words .mode-only-basic,.pte-words .mode-only-mrif{line-height:1.45}#pte-layout.mode-basic span.mode-only-basic{display:inline}
+    .demo-controls label{min-width:0}#slide-10 .demo-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}#slide-10 .demo-result{min-height:104px}#slide-10 .demo-table td{padding-top:9px;padding-bottom:9px}
+    .security-slide .code-box .small,.security-message>span:last-child{font-family:var(--sans)}
+    @media print {
+      #slide-08 .mode-tabs { display:none }
+      #pte-layout .pte-words :is(div.mode-only-basic,div.mode-only-mrif) { display:block }
+      #pte-layout .pte-words :is(span.mode-only-basic,span.mode-only-mrif) { display:inline }
+      #pte-layout .pte-words div.mode-only-basic::before { content:"VS-file · ";color:var(--muted) }
+      #pte-layout .pte-words div.mode-only-mrif::before { content:"MRIF · ";color:var(--muted) }
+      #pte-layout .pte-words span.mode-only-mrif::before { content:" / " }
+      #pte-layout .pte-words td,#pte-layout .pte-words th { padding:10px 18px;font-size:22px }
+      #pte-layout .bit-detail { display:block;font-size:20px;margin-top:8px;padding-top:8px }
+    }
+  </style>
+</head>
+<body>
+  <noscript>请启用 JavaScript 以使用翻页、目录与交互演示。</noscript>
+  <main class="stage-wrap" aria-label="GIID 技术演示稿">
+    <div class="stage" id="stage">
+
+      <section class="slide dark active" id="slide-01" data-title="RISC-V Interrupt Isolation" data-section="PROPOSAL">
+        <p class="eyebrow"><span class="mark"></span>RISC-V AIA · IOMMU · TECHNICAL PROPOSAL</p>
+        <div class="cover-grid">
+          <div class="cover-title">
+            <h1>RISC-V<br>Interrupt Isolation</h1>
+            <p class="subtitle">A GIID Page Table Proposal</p>
+            <p class="cover-alert" style="color:#b8deca">每个 IOMMU 独立分配 GIID，按可信来源投递。</p>
+            <div class="cover-stats">
+              <div class="cover-stat"><strong>32 bit</strong><span>GIID 架构上限</span></div>
+              <div class="cover-stat"><strong>32 B</strong><span>每个 GIID PTE</span></div>
+              <div class="cover-stat"><strong>2 MiB</strong><span>一级表最大容量</span></div>
+            </div>
+            <p class="cover-meta">26 NOV 2026 · GIID 设计草案</p>
+          </div>
+          <div class="cover-visual" aria-hidden="true">
+            <svg viewBox="0 0 520 560" class="svg-figure">
+              <defs><pattern id="cover-dots" width="23" height="23" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="#3c625d"/></pattern><marker id="cover-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8fd6b8"/></marker></defs>
+              <rect x="0" y="0" width="520" height="560" fill="url(#cover-dots)"/>
+              <rect x="74" y="30" width="364" height="78" rx="5" fill="#173d3e" stroke="#79b69e"/><text x="256" y="61" text-anchor="middle" fill="#a4c5b7" font-size="16" letter-spacing="2">DEVICE MESSAGE</text><text x="256" y="88" text-anchor="middle" fill="#f2f6e9" font-size="23" class="mono-label">GIID = 0x0120</text>
+              <path d="M256 109V158" stroke="#8fd6b8" stroke-width="2" marker-end="url(#cover-arrow)"/>
+              <rect x="44" y="169" width="424" height="185" rx="7" fill="#e7eee1"/>
+              <text x="70" y="208" fill="#17473e" font-size="18" letter-spacing="1">IOMMU 0 · GIID PAGE TABLE</text>
+              <path d="M70 226H443M70 266H443M70 306H443" stroke="#b5cabc"/>
+              <rect x="62" y="233" width="387" height="28" fill="#bcdbbb"/>
+              <text x="78" y="254" fill="#195742" font-size="18" class="mono-label">0x0120 → SID / PPN / EIID</text>
+              <text x="78" y="293" fill="#6c8a79" font-size="18" class="mono-label">0x0121 → SID / MRIF / NID</text>
+              <text x="78" y="334" fill="#6c8a79" font-size="18" class="mono-label">...       ...</text>
+              <path d="M256 355V398" stroke="#8fd6b8" stroke-width="2" marker-end="url(#cover-arrow)"/>
+              <rect x="120" y="407" width="270" height="58" rx="29" fill="#704934"/><text x="255" y="443" text-anchor="middle" fill="#ffd6ac" font-size="18">zext32(SID) == DW2.SID</text>
+              <path d="M255 466V504" stroke="#8fd6b8" stroke-width="2" marker-end="url(#cover-arrow)"/><text x="255" y="540" text-anchor="middle" fill="#b8deca" font-size="22">IMSIC / MRIF delivery</text>
+            </svg>
+          </div>
+        </div>
+        <footer class="slide-footer"><span class="brand">GIID / INTERRUPT ISOLATION</span><span>基于当前 §8.6 提案 · PTE.SID 绑定可信来源</span><span class="page-no"></span></footer>
+        <aside class="speaker-notes"><p>本稿讨论工作区 AIA 草案 §8.6。每个 IOMMU 实例有独立的 GIID 域。宿主与各 VM 的设备共享其所属实例的表，同一数值可在另一实例独立分配。</p><p>MSI 的 32 位无符号 data 选择一条 32 字节 PTE。硬件检查当前范围、有效位和可信来源，随后用 DW2.EIID 选择实际的中断身份。</p><p>规范及示意图以本次工作区版本为准，前半部分引用的 Linux 补丁讨论按各自发布日期阅读。</p></aside>
+      </section>
+
+      <section class="slide orange security-slide" id="slide-02" data-title="设备直通与中断授权" data-section="01 / PROBLEM">
+        <p class="eyebrow"><span class="mark"></span>01 / DEVICE ASSIGNMENT</p>
+        <h2>设备直通需要<span class="warm">端到端的中断授权</span></h2>
+        <p class="lead">同一 interrupt file 可以承载多个设备的向量。硬件应在改变 pending 状态前确认来源设备拥有该向量。</p>
+        <div class="content">
+          <svg class="security-attack svg-figure" viewBox="0 0 1436 220" role="img" aria-label="设备请求进入所属 IOMMU，通过来源和向量授权后，IMSIC 设置 pending 位，目标 hart 处理中断。">
+            <g fill="none" stroke="#d96537" stroke-width="4"><path d="M270 110H338M327 100L338 110L327 120M640 110H708M697 100L708 110L697 120M1010 110H1078M1067 100L1078 110L1067 120"/></g>
+            <rect x="0" y="48" width="270" height="126" rx="5" fill="#dceee7" stroke="#9bbeb2"/><rect x="350" y="48" width="290" height="126" rx="5" fill="#fff" stroke="#c5d4cd"/><rect x="720" y="48" width="290" height="126" rx="5" fill="#fff" stroke="#c5d4cd"/><rect x="1090" y="48" width="346" height="126" rx="5" fill="#f8e6dc" stroke="#d6946f"/>
+            <g text-anchor="middle" fill="#142f34"><text x="135" y="92" font-size="27" font-weight="650">VFIO 用户态 / Guest</text><text x="135" y="133" font-size="23">直通设备产生中断请求</text><text x="495" y="92" font-size="28" font-weight="650">IOMMU</text><text x="495" y="133" font-size="23">核对来源与向量</text><text x="865" y="92" font-size="28" font-weight="650">IMSIC interrupt file</text><text x="865" y="133" font-size="23">按获准 EIID 设置 pending</text><text x="1263" y="92" font-size="28" font-weight="650" fill="#9b4527">目标 hart</text><text x="1263" y="133" font-size="23" fill="#9b4527">处理已授权中断</text></g>
+          </svg>
+          <div class="security-grid security-packet">
+            <div class="code-box"><p class="code-label">逐向量授权</p><span class="dim">来源</span> · 互连提供的设备身份<br><span class="ok">授权</span> · 宿主为该设备分配的向量</div>
+            <div class="security-card security-impact"><span class="security-kicker">CROSS-DOMAIN INTERRUPT INJECTION</span><h3>同一投递路径服务多个信任域</h3><p>宿主、hypervisor 和不同 VM 的向量需要独立授权。</p></div>
+          </div>
+          <div class="security-summary">授权检查应覆盖<strong>所有可改变中断状态的设备写入路径</strong>，包括普通 DMA。</div>
+        </div>
+        <footer class="slide-footer"><span class="brand">MSI = MEMORY WRITE · DATA SELECTS THE INTERRUPT</span><span class="foot-links"><a data-source="linux-msi">Linux 明确列出的注入风险</a><a data-source="aia">IMSIC / MSI 语义</a></span><span class="page-no"></span></footer>
+        <aside class="speaker-notes"><p>MSI 在互连上表现为内存写。对于直通设备，硬件需要同时验证来源、地址和向量授权，再将请求交付给中断控制器。</p><p>Linux 的 isolated MSI 要求涵盖设备产生的普通内存写。缺少逐向量授权时，一个信任域的设备可能影响其他域的中断状态。</p></aside>
+      </section>
+
+      <section class="slide security-slide" id="slide-03" data-title="隔离缺口：地址通过，data 可越权" data-section="01 / PROBLEM">
+        <p class="eyebrow"><span class="mark"></span>01 / ADDRESS CHECK VS INTERRUPT AUTHORIZATION</p>
+        <h2>只管写到哪一页，<span class="accent">管不住 data 选择哪个中断</span></h2>
+        <p class="lead">现有 basic MSI translation 选择目标 interrupt file，但输入 data 仍决定 EIID。一个获准访问的页面里，可以有属于不同设备的向量。</p>
+        <div class="security-grid content">
+          <div class="code-box"><p class="code-label">DEVICE A · 向量分配示例</p>
+            <div class="security-message"><span class="mono">EIID 17</span><span class="security-allowed">Device A · 已分配</span></div>
+            <div class="security-message"><span class="mono">EIID 42</span><span class="security-foreign">Device B · 拒绝 A</span></div>
+            <div class="security-message"><span class="mono">EIID 57</span><span class="security-foreign">Host driver · 拒绝 A</span></div>
+            <p class="small" style="color:#a8c3b9;margin-top:20px">判定依据是来源设备与分配给它的向量集合。</p></div>
+          <div class="security-file"><span class="security-kicker">ONE REACHABLE IMSIC INTERRUPT FILE</span><h3>同一页中的向量，授权各不相同</h3><div class="vector-grid"><div class="vector-cell">EIID 17<span class="tiny">Device A</span></div><div class="vector-cell target">EIID 42<span class="tiny">Device B</span></div><div class="vector-cell target">EIID 57<span class="tiny">Host driver</span></div><div class="vector-cell">…<span class="tiny">Other vectors</span></div></div><p style="margin-top:25px"><strong>缺少的硬件检查：</strong><br>这个来源设备，是否获准触发<br><strong class="warm">data 所指定的 EIID？</strong></p></div>
+        </div>
+        <div class="security-summary">限制目标 hart / VM / IMSIC 页之后，仍须校验<strong>“来源设备 → 获授权向量”</strong>，并覆盖普通 DMA 伪造的 MemWr。</div>
+        <footer class="slide-footer"><span class="brand">REACHABLE ADDRESS ≠ AUTHORIZED EIID</span><span class="foot-links"><a data-source="aia">AIA basic translation</a><a data-source="linux-msi">Linux 向量授权要求</a></span><span class="page-no"></span></footer>
+        <aside class="speaker-notes"><p>图中的 17、42、57 是分配给不同来源的硬件 EIID。同一 IMSIC 页可以包含它们，页级地址翻译回答目标位置，逐向量授权还需要核对来源。</p><p>现有 basic MSI PTE 重映射 interrupt-file 页地址并保留输入 MSI data。GIID 提案使用受保护的 PTE 绑定来源和 EIID。</p></aside>
+      </section>
+
+      <section class="slide security-slide" id="slide-04" data-title="Linux 合同：逐设备、逐向量授权" data-section="02 / LINUX REQUIREMENT">
+        <p class="eyebrow"><span class="mark"></span>02 / WHAT ISOLATED MSI REQUIRES</p>
+        <h2>Linux 的合同：<span class="accent">逐设备、逐向量授权</span></h2>
+        <p class="lead">isolated MSI 要阻止跨安全域的中断注入，并对普通 DMA 伪造的 MSI 同样有效。</p>
+        <div class="security-grid content">
+          <div class="security-card"><span class="security-kicker">kernel/irq/msi.c · msi_device_has_isolated_msi()</span><h3>设备只能触发分配给自己的向量</h3><blockquote class="security-quote">“Currently authorization means the MSI vector is one assigned to the device.”</blockquote><div class="security-binding">Device A → AssignedVectors(A)</div><ul class="security-contract-list"><li><strong>硬件验权：</strong>来源设备与中断号必须匹配。</li><li><strong>越权阻断：</strong>阻止用户态通过设备触发内核驱动 IRQ。</li></ul></div>
+          <div class="security-card security-evidence"><span class="security-kicker">RISC-V MSI REMAPPING 补丁 · 注释节选</span><h3>MSI data 未校验，不能声明隔离</h3><div class="code-box"><pre class="security-code compact"><span class="dim">/*
+ * The RISC-V IOMMU doesn't validate MSI data,
+ * so we can't set IRQ_DOMAIN_FLAG_ISOLATED_MSI.
+ */</span>
+irqdomain-&gt;flags |= <span class="hot">IRQ_DOMAIN_FLAG_MSI_PARENT</span>;</pre></div><p class="small"><code>MSI_PARENT</code> 表示父域职责；<code>ISOLATED_MSI</code> 声明硬件具备向量授权校验能力。这两个标志不能混用。</p></div>
+        </div>
+        <div class="security-summary"><strong>判据：</strong>硬件能拦住越权 MSI（含普通 DMA MemWr 注入），该 irq_domain 才能声明 <code>ISOLATED_MSI</code>。</div>
+        <footer class="slide-footer"><span class="brand">DEVICE → ASSIGNED VECTOR · ENFORCED BY HARDWARE</span><span class="foot-links"><a data-source="linux-msi">Linux 隔离合同</a><a data-source="riscv-msi-limit">RISC-V 补丁中的限制说明</a></span><span class="page-no"></span></footer>
+        <aside class="speaker-notes"><p>Linux 的定义不是“设备有一个 MSI domain”或“地址经过 IOMMU”。从发起设备到 CPU 的硬件路径必须验证：消息指定的中断号属于该设备获分配的向量集合，并阻止越权中断。注释特别覆盖普通 PCI MemWr DMA 伪造的 MSI，明确举出用户态触发内核驱动中断的后果。</p><p>右侧代码来自用户补充的 RISC-V MSI remapping 补丁注释，节选并重排换行；同类限制可以在所链接的已发布补丁中核对。它不是对当前本地 Linux 主线树包含此文件或该系列已合入的断言。核心限制是 MSI data 没有授权验证，因此只设置 MSI_PARENT，不设置 ISOLATED_MSI。</p><p>ISOLATED_MSI 是 irq_domain flags 中的一位；“=0”在这里表示该位未置位，不是把头文件中的宏常量改成 0。Linux 的 msi_device_has_isolated_msi() 沿 domain parent 链查找该能力；当前 RISC-V 的架构默认回退为 false。</p></aside>
+      </section>
+
+      <section class="slide orange security-slide" id="slide-05" data-title="VFIO Type1 的中断隔离检查" data-section="02 / VFIO CONSEQUENCE">
+        <p class="eyebrow"><span class="mark"></span>02 / LINUX RISC-V · VFIO TYPE1</p>
+        <h2>VFIO Type1 在设备直通前<span class="warm">检查中断隔离能力</span></h2>
+        <p class="lead">默认策略要求平台能够阻止设备触发分配给其他来源的中断。</p>
+        <div class="security-grid content">
+          <div class="security-card"><span class="security-kicker">设备分配</span><h3>检查 IOMMU group</h3><p>VFIO Type1 查询 <code>iommu_group_has_isolated_msi()</code>。默认配置下，缺少这项能力会返回 <code>-EPERM</code>。</p></div>
+          <div class="security-card"><span class="security-kicker">GIID 提案</span><h3>逐条表项绑定来源</h3><p>IOMMU 验证可信 SID 和有效位，通过后才用受保护的 DW2.EIID 投递。缓存命中也执行相同校验。</p></div>
+        </div>
+        <div class="security-bridge">平台还须保护表内存、保证来源身份可信，并让所有设备中断写入经过所属实例的检查。</div>
+        <footer class="slide-footer"><span class="brand">VFIO TYPE1 / INTERRUPT ISOLATION</span><span class="foot-links"><a data-source="vfio">VFIO Type1 源码</a><a data-source="riscv-msi-limit">补丁背景</a><a data-source="proposal">GIID 提案</a></span><span class="page-no"></span></footer>
+        <aside class="speaker-notes"><p>本页讨论 VFIO Type1 默认的 group attach 检查。补丁讨论中的 MSI 地址映射提供了路由能力，平台声明 isolated MSI 还需要硬件的来源和向量授权保证。</p><p>下面的 GIID 是本地工作区的技术提案。表项格式和来源比较是硬件机制的一部分，软件需配合发布、失效和在途请求同步。</p></aside>
+      </section>
+
+      <section class="slide" id="slide-06" data-title="MSI page tables 与 GIID page table 的比较" data-section="03 / GIID PROPOSAL">
+        <p class="eyebrow"><span class="mark"></span>03 / MSI PAGE TABLES VS GIID PAGE TABLE</p>
+        <h2>MSI page tables 与 <span class="accent">GIID page table</span> 的比较</h2>
+        <table class="comparison slim" aria-label="MSI page tables 与 GIID page table 的比较">
+          <thead><tr><th>维度</th><th>MSI page tables</th><th>GIID page table</th></tr></thead>
+          <tbody>
+            <tr><td>表组织</td><td>多张表，按 device context 配置</td><td>每个 IOMMU 一张表，域内 RC 和设备共享</td></tr>
+            <tr><td>表项索引</td><td>从目标 MSI 地址提取 interrupt-file number</td><td>无符号 MSI data[31:0]，先检查活动范围</td></tr>
+            <tr><td>来源校验</td><td>按 device context 选表；标准 PTE 无 SID</td><td>24 位来源 SID 零扩展至 32 位，与 DW2.SID 比较</td></tr>
+            <tr><td>实际 EIID</td><td>来自输入 MSI data</td><td>来自 DW2[10:0]，可独立重映射</td></tr>
+            <tr><td>Multi-MSI</td><td>共享地址，选中同一张表内的同一表项</td><td>连续 GIID，可分别配置目标与 EIID</td></tr>
+            <tr><td>表项结构</td><td>单级表，16B leaf entry</td><td>32 B / 叶表项，一级索引最多 16 位，两级最多 32 位</td></tr>
+          </tbody>
+        </table>
+        <div class="callout" style="margin-top:26px;font-size:24px">GIID 选择路由，PTE.SID 绑定来源；平台仍须保障可信身份、无旁路与受保护更新。</div>
+        <footer class="slide-footer"><span class="brand">DEVICE CONTEXT / IOMMU INSTANCE</span><span class="foot-links"><a data-source="aia">MSI page tables</a><a data-source="proposal">GIID page table</a></span><span class="page-no"></span></footer>
+        <aside class="speaker-notes"><p>标准 MSI page table 由 device context 指定，物理表可以共享，表项大小为 16 字节。basic translate 和 MRIF 使用输入 data 中的中断身份。</p><p>GIID 按 IOMMU 实例分配。查表输入是 32 位无符号 GIID，每项 32 字节，前 16 字节与对应模式的标准 MSI PTE 编码相同。DW2.SID 绑定来源；投递的 EIID 来自 DW2[10:0]。</p><p>同一设备的连续 Multi-MSI 消息可选中不同 GIID PTE，各自指定目标。仅能编程低 16 位且高位为零的来源，应在活动范围的低 64K 内分配。</p></aside>
+      </section>
+
+      <section class="slide" id="slide-07" data-title="每个 IOMMU 的 GIID 域与表容量" data-section="03 / GIID PROPOSAL">
+        <p class="eyebrow"><span class="mark"></span>03 / GIID NAMESPACE</p>
+        <h2>每个 IOMMU 一个 <span class="accent">GIID 域</span></h2>
+        <p class="lead">同一实例下的 RC、宿主和 VM 设备共享一张表。另一实例可以独立分配相同的 GIID。</p>
+        <table class="comparison slim domain-table"><thead><tr><th>IOMMU 实例</th><th>GIID</th><th>可信 SID</th><th>投递目标</th></tr></thead>
+          <tbody><tr><td>IOMMU 0</td><td>0x00000120</td><td>0x010100</td><td>Hart 0 · VS-file · EIID 33</td></tr>
+          <tr><td>IOMMU 1</td><td>0x00000120</td><td>0x020100</td><td>VM-B · MRIF · EIID 79</td></tr></tbody>
+        </table>
+        <div class="range-panel">
+          <div class="range-header"><label for="range-format">表格式</label><select id="range-format"><option value="0">MODE=0 · 一级</option><option value="1">MODE=1 · 两级</option></select><label for="range-width">活动位宽 k</label><select id="range-width"></select><span>示例硬件能力 k<sub>max</sub> = 32</span></div>
+          <div class="range-values" aria-live="polite"><div><span>有效 GIID</span><strong id="range-limits">0 … 0x0000FFFF</strong></div><div><span>本实例表项数</span><strong id="range-entries">65,536</strong></div><div><span id="range-size-label">一级表大小</span><strong id="range-bytes">2 MiB</strong></div></div>
+        </div>
+        <p class="sid-scope">硬件决定 GIID 最大位宽。超过 16 位的实例必须实现 MODE=1；每张已分配的叶表占 2 MiB。</p>
+        <footer class="slide-footer"><span class="brand">GIID[31:0] &lt; 2^k</span><span class="foot-links"><a data-source="proposal">§8.6 规范源码</a><a data-source="giid-pdf">规范 PDF</a></span><span class="page-no"></span></footer>
+        <aside class="speaker-notes"><p>用 (IOMMU 实例, GIID) 定位系统中的映射。设备写入所属 IOMMU 的接收页，互连提供该域内唯一的 24 位来源 SID。PCIe 示例中，高 8 位是 segment，低 16 位是 Requester ID。</p><p>每个实例以只读能力报告 k_max，即 32 位 MSI data 中可用作 GIID 索引的低位数。硬件容量为 2^k_max 个 GIID。k_max ≤ 16 时两级表可选，k_max > 16 时硬件必须实现 MODE=1。软件可在硬件上限内配置活动位宽 k。k=0 只有编号 0。一级表最大 k=16，共 65,536 项，占 2 MiB。更大的位宽必须使用两级表。两级表在 k=32 时有 512 KiB 目录，全部叶表合计 128 GiB；0xFFFFFFFF 是末项。</p><p>比较完整无符号 data 与活动范围后方可查缓存或读表，地址计算须避免回绕。扩表先初始化新增表项；缩表先回收越界映射并处理在途请求。发布基址、表格式和位宽时要同步，旧表在缓存和在途引用退役后才可回收。这里的下拉框只计算容量。</p></aside>
+      </section>
+
+      <section class="slide" id="slide-08" data-title="GIID PTE (32 B) · VS-file / MRIF" data-section="03 / GIID PROPOSAL">
+        <p class="eyebrow"><span class="mark"></span>03 / GIID PTE FORMAT</p>
+        <div class="row" style="justify-content:space-between;align-items:center"><h2>GIID PTE <span class="accent">(32 B)</span></h2>
+          <div class="mode-tabs" aria-label="PTE 模式"><button type="button" data-mode="basic" aria-pressed="true">M=3 · VS-file</button><button type="button" data-mode="mrif" aria-pressed="false">M=1 · MRIF</button></div></div>
+        <div id="pte-layout" class="content mode-basic">
+          <table class="pte-words" aria-label="GIID PTE 双字和位段"><thead><tr><th>偏移 / 双字</th><th>位段与字段</th><th>用途</th></tr></thead><tbody>
+            <tr><th>0x00 · DW0</th><td><div class="mode-only-basic"><b>[53:10] PPN</b></div><div class="mode-only-mrif"><b>[53:7] MRIF Address[55:9]</b></div>[63] C=0 · [2:1] <span class="mode-only-basic">M=3</span><span class="mode-only-mrif">M=1</span> · [0] V=1</td><td><div class="mode-only-basic">目标 IMSIC 页号</div><div class="mode-only-mrif">512 B 对齐的 MRIF 地址</div></td></tr>
+            <tr><th>0x08 · DW1</th><td><div class="mode-only-basic">[63:0] Ignored</div><div class="mode-only-mrif"><b>[53:10] NPPN</b><br>[60] NID[10] · [9:0] NID[9:0]</div></td><td><div class="mode-only-basic">硬件忽略，软件可用</div><div class="mode-only-mrif">通知 MSI 的页号与 11 位 NID</div></td></tr>
+            <tr><th>0x10 · DW2</th><td><b>[63:32] SID</b> · <b>[10:0] EIID</b></td><td>24 位来源 SID 零扩展至 32 位<br>EIID 选择目标待决位</td></tr>
+            <tr><th>0x18 · DW3</th><td>[63:0] Reserved</td><td>软件写零</td></tr>
+          </tbody></table>
+          <p class="bit-detail mode-only-basic">来源匹配后，将 DW2.EIID 零扩展至 32 位，写入 <code>PPN &lt;&lt; 12</code> 处的 <code>seteipnum_le</code>。</p>
+          <p class="bit-detail mode-only-mrif">在 <code>DW0[53:7] &lt;&lt; 9</code> 设置 EIID 待决位。更新对所有代理可见后，向 <code>NPPN &lt;&lt; 12</code> 发送 NID。</p>
+        </div>
+        <footer class="slide-footer"><span class="brand">DW0 / DW1 复用对应模式的 MSI PTE 编码</span><span class="foot-links"><a data-source="proposal">PTE 定义</a></span><span class="page-no"></span></footer>
+        <aside class="speaker-notes"><p>每个 GIID PTE 有四个 64 位双字，按地址递增排列。DW0 和 DW1 逐位复用标准 MSI PTE 的对应格式。标准投递模式要求 V=1、C=0，M=3 表示 basic translate，M=1 表示 MRIF。</p><p>DW2[63:32] 是 32 位字段，存放零扩展的 24 位 SID；DW2[10:0] 是两个模式共用的 11 位 EIID。DW2[31:11]、DW3 以及标准格式未列出的保留位由软件写零。Basic 的整个 DW1 可供软件使用。</p><p>MRIF 通知号由 DW1[60] 和 DW1[9:0] 组成。一般 MRIF 地址按 512 字节对齐；结合 Ssaiamrifd 时须匹配 eimrifcfg 的 4 KiB 对齐基址，要求 EIID ≥ 2 和原子更新。</p><p>更新有效表项前清 V 并同步，待所有字段可见后再发布。旧缓存和在途请求须完成退役。取回 256 位表项不要求软件执行 256 位原子写。</p></aside>
+      </section>
+
+      <section class="slide" id="slide-09" data-title="GIID 投递流程" data-section="03 / GIID PROPOSAL">
+        <p class="eyebrow"><span class="mark"></span>03 / DEVICE → IOMMU → IMSIC / MRIF</p>
+        <h2>设备写入 IOMMU，<span class="accent">按 GIID 重映射投递。</span></h2>
+        <svg class="svg-figure" style="margin-top:24px" viewBox="-2 -2 1440 594" text-rendering="geometricPrecision" role="img" aria-labelledby="giid-delivery-title giid-delivery-desc">
+          <title id="giid-delivery-title">Device MSI delivery through the GIID receive page</title>
+          <desc id="giid-delivery-desc">G-stage translation can map a guest physical page to the assigned GIID unit’s fixed physical receive page. An IOMMU can also forward writes directly to that page on a GIID_guest_addr_pattern match. Neither path requires MSI page-table translation. Registers seteipnum_le and seteipnum_be receive a 32-bit GIID in little-endian and big-endian order, respectively. The IOMMU checks the full unsigned GIID against its active range. It looks up the 32-byte PTE using one level for up to 16 index bits or two levels for up to 32. It compares the request’s source ID, zero-extended to 32 bits, with DW2.SID. PTE M=3 delivers DW2.EIID to an IMSIC. PTE M=1 updates the MRIF before issuing the notice MSI.</desc>
+          <defs>
+            <marker id="giid-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#08756b"/></marker>
+            <marker id="giid-msi-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#d96537"/></marker>
+          </defs>
+
+          <rect x="0" y="70" width="170" height="90" rx="5" fill="#102e34"/>
+          <text x="85" y="108" text-anchor="middle" font-size="27" font-weight="600" fill="#f0f5ed">Dev A</text>
+          <text x="85" y="139" text-anchor="middle" class="mono-label" font-size="18" fill="#a6d4c9">SID 0x010100</text>
+          <rect x="0" y="220" width="170" height="90" rx="5" fill="#102e34"/>
+          <text x="85" y="258" text-anchor="middle" font-size="27" font-weight="600" fill="#f0f5ed">Dev B</text>
+          <text x="85" y="289" text-anchor="middle" class="mono-label" font-size="18" fill="#a6d4c9">SID 0x020100</text>
+          <text x="178" y="88" class="mono-label" font-size="19" fill="#a44a25">MSI {GIID}</text>
+          <text x="247" y="145" font-size="18" fill="#a44a25">32-bit</text>
+          <text x="0" y="350" class="mono-label" font-size="18" fill="#60747a">G-stage mapping or</text>
+          <text x="0" y="379" class="mono-label" font-size="16" fill="#60747a">GIID_guest_addr_pattern match</text>
+
+          <rect x="330" y="0" width="520" height="425" rx="7" fill="#edf2e9" stroke="#b7cec1" stroke-width="2"/>
+          <text x="355" y="39" font-size="30" font-weight="650" fill="#142f34">IOMMU</text>
+          <text x="825" y="39" text-anchor="end" font-size="16" fill="#60747a">SID check on every request</text>
+          <rect x="355" y="65" width="470" height="110" rx="5" fill="#08756b"/>
+          <path d="M 170 115 H 355 M 170 265 H 235 V 115 H 355" fill="none" stroke="#d96537" stroke-width="4" marker-end="url(#giid-msi-arrow)"/>
+          <text x="590" y="102" text-anchor="middle" class="mono-label" font-size="26" font-weight="600" fill="white">Fixed GIID receive page</text>
+          <text x="590" y="132" text-anchor="middle" class="mono-label" font-size="18" fill="#dceee7">0x000 seteipnum_le · 0x004 seteipnum_be</text>
+          <text x="590" y="159" text-anchor="middle" class="mono-label" font-size="20" fill="#dceee7">GIID = 32-bit unsigned (LE or BE)</text>
+          <path d="M 590 175 V 205" stroke="#08756b" stroke-width="3" marker-end="url(#giid-arrow)"/>
+          <rect x="355" y="205" width="470" height="105" rx="4" fill="white" stroke="#bfd2c7"/>
+          <text x="590" y="234" text-anchor="middle" font-size="24" font-weight="600" fill="#142f34">1. Check format and GIID &lt; 2^k</text>
+          <text x="590" y="265" text-anchor="middle" font-size="23" fill="#08756b">Fetch GIID PTE (32 B)</text>
+          <text x="590" y="292" text-anchor="middle" class="mono-label" font-size="20" fill="#60747a">MODE=0: direct · MODE=1: two levels</text>
+          <path d="M 590 310 V 335" stroke="#08756b" stroke-width="3" marker-end="url(#giid-arrow)"/>
+          <rect x="355" y="335" width="470" height="70" rx="4" fill="#f9e8da" stroke="#d6946f"/>
+          <text x="590" y="365" text-anchor="middle" font-size="24" font-weight="600" fill="#142f34">2. Check V and DW2.SID</text>
+          <text x="590" y="391" text-anchor="middle" font-size="18" fill="#9b4527">Match → decode mode and use DW2.EIID</text>
+
+          <rect x="0" y="425" width="285" height="115" rx="5" fill="white" stroke="#b7cec1" stroke-width="2"/>
+          <text x="22" y="455" font-size="18" fill="#60747a">SYSTEM MEMORY</text>
+          <text x="22" y="489" font-size="25" font-weight="600" fill="#142f34">GIID page table</text>
+          <text x="22" y="519" class="mono-label" font-size="20" fill="#08756b">32 B / entry</text>
+          <path d="M 355 260 H 305 V 482 H 285" fill="none" stroke="#08756b" stroke-width="2.5" stroke-dasharray="6 5" marker-start="url(#giid-arrow)" marker-end="url(#giid-arrow)"/>
+
+          <path d="M 825 370 H 865 V 120 H 1075" fill="none" stroke="#08756b" stroke-width="3" marker-end="url(#giid-arrow)"/>
+          <text x="921" y="87" font-size="20" font-weight="600" fill="#08756b">M=3 · Basic</text>
+          <text x="921" y="112" class="mono-label" font-size="19" fill="#08756b">MSI {EIID}</text>
+          <rect x="1075" y="65" width="360" height="115" rx="5" fill="white" stroke="#b7cec1" stroke-width="2"/>
+          <text x="1097" y="99" font-size="26" font-weight="600" fill="#142f34">IMSIC · target hart</text>
+          <text x="1097" y="132" class="mono-label" font-size="23" fill="#08756b">seteipnum_le ← EIID</text>
+          <text x="1097" y="162" class="mono-label" font-size="20" fill="#60747a">PPN &lt;&lt; 12</text>
+
+          <path d="M 590 405 V 510" stroke="#08756b" stroke-width="3" marker-end="url(#giid-arrow)"/>
+          <text x="611" y="465" font-size="21" font-weight="600" fill="#08756b">M=1 · 1. Set pending</text>
+          <rect x="355" y="510" width="470" height="80" rx="5" fill="white" stroke="#b7cec1" stroke-width="2"/>
+          <text x="377" y="541" font-size="25" font-weight="600" fill="#142f34">Memory · MRIF</text>
+          <text x="377" y="572" class="mono-label" font-size="20" fill="#60747a">DW0[53:7] &lt;&lt; 9</text>
+          <text x="804" y="554" text-anchor="end" class="mono-label" font-size="22" fill="#08756b">EIP[EIID] ← 1</text>
+
+          <path d="M 825 370 H 1075" fill="none" stroke="#08756b" stroke-width="3" marker-end="url(#giid-arrow)"/>
+          <text x="885" y="340" font-size="20" font-weight="600" fill="#08756b">M=1 · 2. Notice</text>
+          <text x="885" y="363" class="mono-label" font-size="19" fill="#08756b">MSI {NID}</text>
+          <text x="880" y="402" font-size="17" fill="#60747a">after update is visible</text>
+          <rect x="1075" y="320" width="360" height="120" rx="5" fill="white" stroke="#b7cec1" stroke-width="2"/>
+          <text x="1097" y="356" font-size="26" font-weight="600" fill="#142f34">IMSIC S-file · target hart</text>
+          <text x="1097" y="391" class="mono-label" font-size="23" fill="#08756b">seteipnum_le ← NID</text>
+          <text x="1097" y="421" class="mono-label" font-size="20" fill="#60747a">NPPN &lt;&lt; 12</text>
+          <text x="1075" y="481" font-size="19" fill="#08756b">Enabled guest NID matches?</text>
+          <text x="1075" y="510" font-size="19" fill="#60747a">Yes → active guest MRIF path</text>
+          <text x="1075" y="539" font-size="19" fill="#60747a">No → normal S-file path</text>
+        </svg>
+        <footer class="slide-footer"><span class="brand">DEV → GIID RECEIVE PAGE → IMSIC / MRIF</span><span class="foot-links"><a data-source="proposal">GIID 流程</a><a data-source="ssaiamrifd">Ssaiamrifd</a></span><span class="page-no"></span></footer>
+        <aside class="speaker-notes"><p>两设备受同一 IOMMU 管理，PCIe segment 分别为 1 和 2，Requester ID 同为 0x0100。其 SID 分别是 0x010100 和 0x020100。互连将请求送往所属 IOMMU。</p><p>IOMMU 可通过 G-stage 将 GPA 映射到本实例 GIID 装置的固定物理接收页，也可实现可选的 GIID_guest_addr_pattern。启用后，命中该模式的 GPA 页直接转发到同一接收页，未命中则按常规规则翻译。两条路径均无需 MSI 页表翻译，并保留页内偏移、写数据和设备 SID。0x000 的 seteipnum_le 按小端解释 32 位 GIID，0x004 的 seteipnum_be 按大端解释。IOMMU 先用完整无符号 GIID 检查活动范围，随后取回 32 字节 PTE 或使用缓存。拒绝越界、无效或未授权的请求；命中缓存也必须比较 DW2.SID 与零扩展后的来源 SID。</p><p>M=3 将 DW2.EIID 写到目标 IMSIC。M=1 先设置 MRIF 中 EIID 对应的 pending 位，更新可见后才发送通知 MSI。图中以 IMSIC S-file 为通知接收者，Ssaiamrifd 的直接投递另有活动上下文与原子更新要求。</p></aside>
+      </section>
+
+      <section class="slide" id="slide-10" data-title="交互演示 · 范围、来源与投递" data-section="03 / INTERACTIVE DEMO">
+        <p class="eyebrow"><span class="mark"></span>03 / TRY THE MAPPING</p>
+        <h2>一笔 MSI，<span class="accent">先查范围，再核对来源</span></h2>
+        <p class="lead" style="font-size:24px;margin-top:14px">四个连续 GIID 演示 Multi-MSI 路由。选择 0xFFFFFFFF，可以比较 16 位一级表和 32 位两级表的边界。</p>
+        <div class="demo-grid">
+          <div><div class="demo-pill-row"><span class="pill teal">IOMMU 0</span><span class="pill">当前范围内的示例映射</span></div>
+            <table class="demo-table" aria-label="活动范围内的 GIID PTE"><thead><tr><th>GIID</th><th>DW2.SID</th><th>Target</th><th>EIID</th></tr></thead><tbody id="demo-rows"></tbody></table>
+            <p class="demo-caption">DW2.SID 显示为 32 位。两个来源的 Requester ID 都是 0x0100，PCIe segment 分别为 1 和 2。</p>
+            <div class="demo-mini">本例使用小端接收端口 seteipnum_le（偏移 0x000）<br>MSI data = <strong id="demo-message">0x00000120</strong></div></div>
+          <div class="demo-panel"><div class="demo-controls">
+            <label>可信来源设备<select id="demo-source"><option value="A">Device A</option><option value="B">Device B</option></select></label>
+            <label>GIID<select id="demo-giid"></select></label>
+            <label>表格式与位宽<select id="demo-width"><option value="16">一级 · k=16</option><option value="32">两级 · k=32</option></select></label>
+            <label>宿主配置 PTE 模式<select id="demo-mode"><option value="basic">M=3 · VS-file</option><option value="mrif">M=1 · MRIF</option></select></label></div>
+            <div class="demo-check"><span>可信 SID <strong class="mono" id="demo-source-sid">0x010100</strong></span><span class="demo-cache" id="demo-cache">等待请求</span></div>
+            <div class="row"><button type="button" class="button-primary" id="demo-fire">发送 MSI</button><button type="button" class="button-secondary" id="demo-migrate">更新 hart / EIID</button></div>
+            <div class="demo-result" id="demo-result" role="status" aria-live="polite"><strong>选择来源和 GIID</strong><p>发送请求后可查看范围、SID 校验及投递结果。</p></div>
+          </div>
+        </div>
+        <footer class="slide-footer"><span class="brand">GIID RANGE / SOURCE AUTHORIZATION</span><span class="foot-links"><a data-source="proposal">投递规则</a></span><span class="page-no"></span></footer>
+        <aside class="speaker-notes"><p>先用 A 发送低编号，再切换 B 并重发同一 GIID。缓存可命中，但 segment 不同导致完整来源 SID 校验失败。</p><p>0xFFFFFFFF 是另一个能编程全部 32 位 MSI data 的边界示例。一级表 k=16 时先拒绝越界，两级表 k=32 时选中最后一张叶表的末项；即使范围合法，仍须通过 V 和 SID 校验。演示仅保存示例映射。</p><p>切换位宽加载相应的预置表；模式和目标变更由宿主操作。演示显示同步完成后的状态。硬件需完成有效位、缓存、表内存及在途请求的更新协议。迁移可更改 hart 和 EIID，设备继续使用原先的 GIID。</p></aside>
+      </section>
+
+    </div>
+  </main>
+  <div class="progress" id="progress" aria-hidden="true"></div>
+  <nav class="toolbar" aria-label="演示控制">
+    <div class="nav-group"><button type="button" id="prev" aria-label="上一页">←</button><button type="button" id="counter" data-open="overview" aria-label="打开目录">01 / 10</button><button type="button" id="next" aria-label="下一页">→</button><span class="keys">方向键 / Space 翻页</span></div>
+    <div class="nav-group"><button type="button" data-open="overview">目录 <kbd>O</kbd></button><button type="button" data-open="notes">备注 <kbd>N</kbd></button><button type="button" data-open="refs">来源 <kbd>R</kbd></button><button type="button" id="fullscreen">全屏 <kbd>F</kbd></button><button type="button" id="print">打印<span class="extra-label"> / PDF</span> <kbd>P</kbd></button><button type="button" data-open="help" aria-label="快捷键帮助">?</button></div>
+  </nav>
+  <div class="sr-only" id="live" aria-live="polite"></div>
+  <dialog id="overview-dialog"><header><h2>演示目录</h2><button type="button" class="close" aria-label="关闭目录">×</button></header><div class="overview-grid" id="overview-grid"></div></dialog>
+  <dialog id="notes-dialog"><header><h2 id="notes-title">讲者备注</h2><button type="button" class="close" aria-label="关闭备注">×</button></header><div class="notes-body" id="notes-body"></div></dialog>
+  <dialog id="refs-dialog"><header><h2>原始资料与证据范围</h2><button type="button" class="close" aria-label="关闭来源">×</button></header><div class="refs-grid" id="refs-grid"></div><p class="dialog-note">第 2–5 页于 2026-11-16 根据 Linux 源码、补充材料及 RISC-V MSI remapping 补丁重写。硬件限制、已发布补丁与主线合入状态分别说明；历史邮件保留作背景。本地 GIID 提案与现有标准分别标注。</p></dialog>
+  <dialog id="help-dialog"><header><h2>演示快捷键</h2><button type="button" class="close" aria-label="关闭帮助">×</button></header><div class="help-grid"><kbd>← / →</kbd><span>上一页 / 下一页</span><kbd>Space</kbd><span>下一页；Shift + Space 返回</span><kbd>Home / End</kbd><span>第一页 / 最后一页</span><kbd>O / N / R</kbd><span>目录 / 当前页讲者备注 / 来源</span><kbd>F / P</kbd><span>全屏 / 打印或保存为 PDF</span><kbd>Esc</kbd><span>关闭弹窗</span></div><p class="dialog-note">第 7 页可选活动位宽，第 8 页可切换 PTE 模式，第 10 页可比较范围、SID 及投递结果。单文件离线可用，外链仅用于查看原始资料。</p></dialog>
+  <script>
+    'use strict';
+    const SOURCES = {
+      'linux-msi': {id:'S1',title:'Linux · msi_device_has_isolated_msi()',url:'https://github.com/torvalds/linux/blob/master/kernel/irq/msi.c',note:'硬件必须验证发起设备只能触发授权给它的向量；也覆盖伪装成普通 DMA MemWr 的中断注入。'},
+      'vfio': {id:'S2',title:'Linux · VFIO Type1 allow_unsafe_interrupts',url:'https://github.com/torvalds/linux/blob/master/drivers/vfio/vfio_iommu_type1.c',note:'模块参数与 group attach 检查；本稿只在 VFIO Type1 路径讨论该参数。'},
+      'riscv-msi-limit': {id:'S14',title:'Andrew Jones · v2 MSI remapping 的 data 验权限制',url:'https://patchew.org/linux/20260724151218.965929-1-andrew.jones%40oss.qualcomm.com/20260724151218.965929-8-andrew.jones%40oss.qualcomm.com/',note:'补丁明确说明 RISC-V IOMMU 不验证 MSI data，因此不设置 ISOLATED_MSI，VFIO 的默认中断隔离检查仍适用。第 4 页节选用户补充的同类注释；链接用于核对已发布补丁中的限制，不作主线合入声明。'},
+      'xu': {id:'S3',title:'Xu Lu · multiple MSI-X vector allocation',url:'https://lists.infradead.org/pipermail/linux-riscv/2025-January/064261.html',note:'2025-01-03 原补丁。主题是分配多个 MSI-X 向量，不应直接写成 Multi-MSI 专题提案。'},
+      'anup': {id:'S4',title:'Anup Patel · 区分 MSI-X 与 Multi-MSI',url:'https://lists.infradead.org/pipermail/linux-riscv/2025-January/064281.html',note:'2025-01-04 回信，解释共享地址、连续 data 与亲和性限制。'},
+      'jason': {id:'S5',title:'Jason Gunthorpe · isolated MSI 的安全要求',url:'https://lists.infradead.org/pipermail/kvm-riscv/2025-September/010170.html',note:'2025-09-22 回信：限制目标 hart 不足以满足 Linux 的逐向量授权合同。'},
+      'v6': {id:'S6',title:'Andrew Jones · v6 MSI remapping / IOMMU_DMA / VFIO',url:'https://patchew.org/linux/20260925151659.419512-1-andrew.jones%40oss.qualcomm.com/',note:'2026-09-25 原始 cover letter 镜像。描述发布系列范围，不代表已合入。'},
+      'v7': {id:'S7',title:'Andrew Jones · v7 MSI remapping / IOMMU_DMA',url:'https://patchew.org/linux/20261022154603.1374754-1-andrew.jones%40linux.dev/',note:'2026-10-22 cover 明确收敛范围，移除固定 MSI window，并推迟 VFIO Type1 支持。'},
+      'v3': {id:'S11',title:'Andrew Jones · v3 MSI remapping / VFIO',url:'https://lkml.iu.edu/hypermail/linux/kernel/2608.0/14057.html',note:'2026-08-07 cover 明确仍需 显式放宽默认策略，guest irqbypass 另发。'},
+      'v4': {id:'S12',title:'Andrew Jones · v4 discussion thread',url:'https://lore.kernel.org/all/20260820214150.545737-1-andrew.jones@oss.qualcomm.com/',note:'2026-08-20 系列，延续 per-IOMMU IRQ domain 和 IMSIC PA→IOVA 映射方案。'},
+      'v5': {id:'S13',title:'Andrew Jones · v5 address-list redesign',url:'https://patchew.org/linux/20260831145943.313726-1-andrew.jones%40oss.qualcomm.com/',note:'2026-08-31 系列，转向连续 IOVA 列表并删除此前 RISC-V IOMMU IRQ domain。'},
+      'aia': {id:'S8',title:'RISC-V AIA · MSI page tables / MRIF',url:'https://github.com/riscv/riscv-aia/blob/main/src/IOMMU.adoc',note:'现有 basic translate mode 保留输入 data；MRIF 描述 pending 更新和 notice MSI。'},
+      'vtd': {id:'S9',title:'Intel VT-d · Interrupt Remapping / Posting',url:'https://cdrdv2-public.intel.com/831418/vt-directed-io-spec.pdf',note:'§5.1、§5.2、§9.9：IRT、Source-ID validation 与 posted interrupt。物理 IRT 按 unit 配置。'},
+      'intel-linux': {id:'S10',title:'Linux · Intel interrupt remapping',url:'https://github.com/torvalds/linux/blob/master/drivers/iommu/intel/irq_remapping.c',note:'alloc_irte()、fill_msi_msg()、set_msi_sid()，可核对 multi-MSI 与来源检查。'},
+      'giid-pdf': {id:'P3',title:'本地规范 PDF · GIID 域与表容量',url:'../build/riscv-interrupts-giid-32b.pdf#page=91',note:'工作区生成的完整规范，PDF 第 91 页列出一级表和两级表的索引位宽。'},
+      'proposal': {id:'P1',title:'本地提案 · §8.6 GIID page table',url:'../src/IOMMU.adoc',note:'本演示对应当前工作区的 GIID 提案；并非上游已批准的标准。'},
+      'ssaiamrifd': {id:'P2',title:'本地提案 · Ssaiamrifd',url:'../src/Ssaiamrifd.adoc',note:'活动 G1 匹配通知时的 MRIF 硬件查询与信号路径，及普通 S-file 回退路径。'}
+    };
+    const slides=Array.from(document.querySelectorAll('.slide'));
+    const dialogs={overview:document.getElementById('overview-dialog'),notes:document.getElementById('notes-dialog'),refs:document.getElementById('refs-dialog'),help:document.getElementById('help-dialog')};
+    const total=slides.length;
+    let current=0;
+    function fit(){const outer=document.querySelector('.stage-wrap');const rect=outer.getBoundingClientRect();document.documentElement.style.setProperty('--scale',Math.max(.1,Math.min(rect.width/1600,rect.height/900)));}
+    function setNotes(){document.getElementById('notes-title').textContent=(current+1)+' / '+total+' · '+slides[current].dataset.title;document.getElementById('notes-body').innerHTML=slides[current].querySelector('.speaker-notes').innerHTML;}
+    function goTo(index,updateHash=true){current=Math.max(0,Math.min(total-1,index));slides.forEach((slide,i)=>{slide.classList.toggle('active',i===current);slide.setAttribute('aria-hidden',i===current?'false':'true');});document.getElementById('prev').disabled=current===0;document.getElementById('next').disabled=current===total-1;document.getElementById('counter').textContent=String(current+1).padStart(2,'0')+' / '+total;document.getElementById('progress').style.width=((current+1)/total*100)+'%';document.getElementById('live').textContent='第 '+(current+1)+' 页，共 '+total+' 页：'+slides[current].dataset.title;document.querySelectorAll('.overview-item').forEach((button,i)=>button.classList.toggle('current',i===current));if(updateHash)history.replaceState(null,'','#'+slides[current].id);setNotes();}
+    function openDialog(name){const dialog=dialogs[name];if(!dialog)return;if(dialog.open){dialog.close();return;}Object.values(dialogs).forEach(other=>{if(other.open)other.close();});if(name==='notes')setNotes();dialog.showModal();}
+    function toggleFullscreen(){if(document.fullscreenElement){document.exitFullscreen().catch(()=>{});}else if(document.documentElement.requestFullscreen){document.documentElement.requestFullscreen().catch(()=>{});}}
+    slides.forEach((slide,i)=>{slide.querySelector('.page-no').textContent=String(i+1).padStart(2,'0')+' / '+total;const button=document.createElement('button');button.type='button';button.className='overview-item';button.innerHTML='<span class="ov-num">'+String(i+1).padStart(2,'0')+'</span><span class="ov-title"></span><span class="ov-section"></span>';button.querySelector('.ov-title').textContent=slide.dataset.title;button.querySelector('.ov-section').textContent=slide.dataset.section;button.addEventListener('click',()=>{goTo(i);dialogs.overview.close();});document.getElementById('overview-grid').appendChild(button);});
+    document.querySelectorAll('[data-source]').forEach(a=>{const source=SOURCES[a.dataset.source];a.href=source.url;a.target='_blank';a.rel='noopener noreferrer';a.title=source.title+' · '+source.note;});
+    Object.values(SOURCES).forEach(source=>{const item=document.createElement('article');item.className='ref-item';const id=document.createElement('p');id.className='ref-id';id.textContent=source.id;const a=document.createElement('a');a.textContent=source.title;a.href=source.url;a.target='_blank';a.rel='noopener noreferrer';const p=document.createElement('p');p.textContent=source.note;item.append(id,a,p);document.getElementById('refs-grid').appendChild(item);});
+    document.querySelectorAll('[data-open]').forEach(button=>button.addEventListener('click',()=>openDialog(button.dataset.open)));
+    Object.values(dialogs).forEach(dialog=>{dialog.querySelector('.close').addEventListener('click',()=>dialog.close());dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();}});});
+    document.getElementById('prev').addEventListener('click',()=>goTo(current-1));document.getElementById('next').addEventListener('click',()=>goTo(current+1));document.getElementById('fullscreen').addEventListener('click',toggleFullscreen);document.getElementById('print').addEventListener('click',()=>window.print());
+    document.addEventListener('keydown',event=>{if(event.ctrlKey||event.altKey||event.metaKey)return;if(Object.values(dialogs).some(dialog=>dialog.open))return;const tag=document.activeElement.tagName;if(['INPUT','SELECT','TEXTAREA'].includes(tag)||document.activeElement.isContentEditable)return;const key=event.key.toLowerCase();if(key===' '&&document.activeElement.closest('button,a,[role="button"]'))return;if(['arrowright','pagedown',' '].includes(key)){event.preventDefault();goTo(current+(event.shiftKey?-1:1));}else if(['arrowleft','pageup'].includes(key)){event.preventDefault();goTo(current-1);}else if(key==='home'){event.preventDefault();goTo(0);}else if(key==='end'){event.preventDefault();goTo(total-1);}else if(key==='o')openDialog('overview');else if(key==='n')openDialog('notes');else if(key==='r')openDialog('refs');else if(key==='h'||key==='?')openDialog('help');else if(key==='f')toggleFullscreen();else if(key==='p'){event.preventDefault();window.print();}});
+    window.addEventListener('resize',fit);document.addEventListener('fullscreenchange',fit);window.addEventListener('hashchange',()=>{const i=slides.findIndex(slide=>'#'+slide.id===location.hash);if(i>=0)goTo(i,false);});
+    document.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener('click',()=>{const basic=button.dataset.mode==='basic';document.getElementById('pte-layout').classList.toggle('mode-basic',basic);document.querySelectorAll('[data-mode]').forEach(other=>other.setAttribute('aria-pressed',String(other===button)));}));
+    const hex = (value, width) => '0x' + value.toString(16).toUpperCase().padStart(width, '0');
+    const rangeFormat = document.getElementById('range-format');
+    const rangeWidth = document.getElementById('range-width');
+    function renderCapacity() {
+      const k = Number(rangeWidth.value);
+      const entries = 2 ** k;
+      const oneLevel = rangeFormat.value === '0';
+      const bytes = oneLevel ? entries * 32 : 8 * 2 ** Math.max(0, k - 16);
+      const units = ['B', 'KiB', 'MiB', 'GiB'];
+      const unit = Math.min(3, Math.floor(Math.log2(bytes) / 10));
+      document.getElementById('range-limits').textContent = '0 … ' + hex(entries - 1, 8);
+      document.getElementById('range-entries').textContent = entries.toLocaleString('en-US');
+      document.getElementById('range-size-label').textContent = oneLevel ? '一级表大小' : '目录大小';
+      document.getElementById('range-bytes').textContent = (bytes / 1024 ** unit) + ' ' + units[unit];
+    }
+    function setWidths() {
+      const maximum = rangeFormat.value === '0' ? 16 : 32;
+      const width = Math.min(Number(rangeWidth.value || 16), maximum);
+      rangeWidth.replaceChildren();
+      for (let k = 0; k <= maximum; k++) rangeWidth.add(new Option(String(k), String(k)));
+      rangeWidth.value = String(width);
+      renderCapacity();
+    }
+    rangeFormat.addEventListener('change', setWidths);
+    rangeWidth.addEventListener('change', renderCapacity);
+    setWidths();
+
+    const sourceSids = {A: 0x010100, B: 0x020100};
+    const pteCache = new Set();
+    const routes = [
+      {giid: 0x120, hart: 0, targetEiids: [33, 97, 161, 225]},
+      {giid: 0x121, hart: 1, targetEiids: [15, 79, 143, 207]},
+      {giid: 0x122, hart: 2, targetEiids: [139, 203, 11, 75]},
+      {giid: 0x123, hart: 3, targetEiids: [126, 190, 254, 62]},
+      {giid: 0xFFFFFFFF, hart: 0, targetEiids: [65, 129, 193, 257]}
+    ].map((route, i) => ({...route, sid: sourceSids.A, mode: 'basic',
+      mrif: 0x90000000 + i * 4096, nid: 257 + i}));
+    const giidInput = document.getElementById('demo-giid');
+    const sourceInput = document.getElementById('demo-source');
+    const demoWidth = document.getElementById('demo-width');
+    const modeInput = document.getElementById('demo-mode');
+    const migrate = document.getElementById('demo-migrate');
+    const cacheLabel = document.getElementById('demo-cache');
+    for (const route of routes) giidInput.add(new Option(hex(route.giid, 8), String(route.giid)));
+    function selectedRoute() {
+      return routes[giidInput.selectedIndex];
+    }
+    function inRange(giid) {
+      return giid < 2 ** Number(demoWidth.value);
+    }
+    function renderRoutes() {
+      const active = selectedRoute();
+      const rows = document.getElementById('demo-rows');
+      rows.replaceChildren();
+      for (const route of routes.filter(r => inRange(r.giid))) {
+        const row = rows.insertRow();
+        row.classList.toggle('selected', route === active);
+        const cells = [hex(route.giid, 8), hex(route.sid, 8), 'Hart ' + route.hart, route.targetEiids[route.hart]];
+        for (const value of cells) row.insertCell().textContent = value;
+      }
+      document.getElementById('demo-message').textContent = hex(active.giid, 8);
+      document.getElementById('demo-source-sid').textContent = hex(sourceSids[sourceInput.value], 6);
+      modeInput.value = active.mode;
+      modeInput.disabled = migrate.disabled = !inRange(active.giid);
+    }
+    function result(kind, title, description) {
+      const box = document.getElementById('demo-result');
+      box.className = 'demo-result ' + kind;
+      const strong = document.createElement('strong');
+      strong.textContent = title;
+      const p = document.createElement('p');
+      p.textContent = description;
+      box.replaceChildren(strong, p);
+    }
+    function resetRequest() {
+      renderRoutes();
+      cacheLabel.textContent = '等待请求';
+      cacheLabel.dataset.hit = 'false';
+      result('', '等待 MSI', '当前 k = ' + demoWidth.value + '，待检查 GIID ' + hex(selectedRoute().giid, 8) + '。');
+    }
+    giidInput.addEventListener('change', resetRequest);
+    sourceInput.addEventListener('change', resetRequest);
+    demoWidth.addEventListener('change', () => {
+      pteCache.clear();
+      resetRequest();
+    });
+    modeInput.addEventListener('change', () => {
+      const route = selectedRoute();
+      route.mode = modeInput.value;
+      pteCache.delete(route.giid);
+      resetRequest();
+    });
+    document.getElementById('demo-fire').addEventListener('click', () => {
+      const giid = Number(giidInput.value);
+      if (!inRange(giid)) {
+        cacheLabel.textContent = '范围检查拒绝 · 未查表';
+        cacheLabel.dataset.hit = 'false';
+        result('reject', 'REJECTED · GIID 越界', hex(giid, 8) + ' 超过本实例的活动上限 ' + hex(2 ** Number(demoWidth.value) - 1, 8) + '。');
+        return;
+      }
+      const route = selectedRoute();
+      const sid = sourceSids[sourceInput.value];
+      const cached = pteCache.has(giid);
+      pteCache.add(giid);
+      cacheLabel.dataset.hit = String(cached);
+      cacheLabel.textContent = cached ? '缓存命中 · 校验 SID' : '取回 32 B PTE · 校验 SID';
+      if (sid !== route.sid) {
+        result('reject', 'REJECTED · SID 不匹配', '来源零扩展为 ' + hex(sid, 8) + '，表项要求 ' + hex(route.sid, 8) + '。请求被拒绝。');
+        return;
+      }
+      const eiid = route.targetEiids[route.hart];
+      const target = route.mode === 'basic'
+        ? '向 Hart ' + route.hart + ' 的 VS-file 发送 EIID ' + eiid + '。'
+        : '在 MRIF ' + hex(route.mrif, 8) + ' 设置 pending[' + eiid + ']，更新可见后向 Hart ' + route.hart + ' 的 S-file 发送 NID ' + route.nid + '。';
+      result('', 'AUTHORIZED · ' + hex(giid, 8), 'SID 匹配。' + target);
+    });
+    migrate.addEventListener('click', () => {
+      const route = selectedRoute();
+      const old = route.hart;
+      route.hart = (old + 1) % route.targetEiids.length;
+      pteCache.delete(route.giid);
+      resetRequest();
+      result('', '路由已更新 · ' + hex(route.giid, 8), 'Hart ' + old + ' → ' + route.hart + '，EIID ' + route.targetEiids[old] + ' → ' + route.targetEiids[route.hart] + '。');
+    });
+    renderRoutes();fit();const initial=slides.findIndex(slide=>'#'+slide.id===location.hash);goTo(initial<0?0:initial,false);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);document.documentElement.dataset.deckReady='true';
+  </script>
+</body>
+</html>
